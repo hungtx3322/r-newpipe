@@ -165,7 +165,8 @@ public abstract class Tab {
         KIOSK(new KioskTab()),
         CHANNEL(new ChannelTab()),
         PLAYLIST(new PlaylistTab()),
-        FEEDGROUP(new FeedGroupTab());
+        FEEDGROUP(new FeedGroupTab()),
+        DISCOVER(new DiscoverTab());
 
         private final Tab tab;
 
@@ -233,6 +234,32 @@ public abstract class Tab {
             return new SubscriptionFragment();
         }
 
+    }
+
+    public static class DiscoverTab extends Tab {
+        public static final int ID = 100;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return context.getString(R.string.r_discover_title);
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_explore;
+        }
+
+        @Override
+        public org.schabi.newpipe.fragments.list.discover.DiscoverFragment getFragment(
+                final Context context) {
+            return new org.schabi.newpipe.fragments.list.discover.DiscoverFragment();
+        }
     }
 
     public static class FeedTab extends Tab {
