@@ -19,17 +19,23 @@ jobs:
           distribution: temurin
           cache: gradle
       - name: Decode signing key
+        shell: bash
         env:
           R_KEYSTORE_B64: ${{ secrets.R_KEYSTORE_B64 }}
+          R_KEYSTORE_PASSWORD: ${{ secrets.R_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$R_KEYSTORE_B64" ]; then
-            CLEAN=$(printf '%s' "$R_KEYSTORE_B64" | tr -d '[:space:]')
-            echo "secret length raw=${#R_KEYSTORE_B64} clean=${#CLEAN} (expected 5476)"
-            printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/r.p12"
-            echo "keystore bytes=$(wc -c < "$RUNNER_TEMP/r.p12") (expected 4106)"
+          set +e
+          CLEAN=$(printf '%s' "$R_KEYSTORE_B64" | tr -d '[:space:]')
+          printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/r.p12" 2> "$RUNNER_TEMP/b64.err"
+          DEC=$?
+          BYTES=$(wc -c < "$RUNNER_TEMP/r.p12")
+          openssl pkcs12 -in "$RUNNER_TEMP/r.p12" -passin env:R_KEYSTORE_PASSWORD -noout 2> "$RUNNER_TEMP/p12.err"
+          P12=$?
+          echo "::warning::keystore diag raw=${#R_KEYSTORE_B64} clean=${#CLEAN} (want 5476) head=${CLEAN:0:6} decode=$DEC bytes=$BYTES (want 4106) p12=$P12 pwlen=${#R_KEYSTORE_PASSWORD} (want 32) err=$(head -c 150 "$RUNNER_TEMP/b64.err" "$RUNNER_TEMP/p12.err" | tr '\n' ' ')"
+          if [ "$P12" = 0 ]; then
             echo "R_KEYSTORE_PATH=$RUNNER_TEMP/r.p12" >> "$GITHUB_ENV"
           else
-            echo "::warning::R_KEYSTORE_B64 secret missing, using throwaway debug key"
+            echo "::warning::signing key unusable, using throwaway debug key"
           fi
       - name: Build APK
         env:
