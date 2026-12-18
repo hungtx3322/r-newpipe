@@ -17,7 +17,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.core.util.Supplier;
+import java.util.function.Supplier;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.error.ErrorInfo;

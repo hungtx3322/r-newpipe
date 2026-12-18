@@ -139,7 +139,8 @@ public final class DiscoverEngine {
         }
     }
 
-    private void addHotJobs(final List<Callable<List<StreamInfoItem>>> jobs, final int n) {
+    private void addHotJobs(final List<Callable<List<StreamInfoItem>>> jobs, final int n)
+            throws Exception {
         if (hotKiosks.isEmpty()) {
             for (final String id : service.getKioskList().getAvailableKiosks()) {
                 // live streams are heavy to play and rarely "discoveries"
