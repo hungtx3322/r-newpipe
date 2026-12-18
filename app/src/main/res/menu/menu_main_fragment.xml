@@ -10,6 +10,12 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_r_report"
+        android:orderInCategory="99"
+        android:title="@string/r_report"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_r_check_update"
         android:orderInCategory="100"
         android:title="@string/r_check_update"

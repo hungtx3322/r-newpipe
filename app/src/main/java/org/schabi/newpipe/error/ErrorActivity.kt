@@ -96,7 +96,14 @@ class ErrorActivity : AppCompatActivity() {
         }
 
         binding.errorReportGitHubButton.setOnClickListener { _ ->
-            openPrivacyPolicyDialog(this, "GITHUB")
+            // R-NewPipe: open a prefilled issue on the owner's repo; screenshots and files can
+            // be attached on that page before submitting
+            val firstLine = errorInfo.stackTraces.firstOrNull()?.lineSequence()?.firstOrNull()
+                ?: errorInfo.userAction.message
+            ShareUtils.openUrlInApp(
+                this,
+                newIssueUrl("[Lỗi] ${errorInfo.userAction.message}: $firstLine", buildMarkdown())
+            )
         }
 
         // normal bugreport
@@ -278,5 +285,17 @@ class ErrorActivity : AppCompatActivity() {
         private const val ERROR_EMAIL_SUBJECT = "Exception in "
 
         private const val ERROR_GITHUB_ISSUE_URL = "https://github.com/TeamNewPipe/NewPipe/issues"
+        private const val R_NEW_ISSUE_URL = "https://github.com/hungtx3322/r-newpipe/issues/new"
+
+        /** Prefilled "new issue" link on the owner's repo, kept under GitHub's URL size limit. */
+        @JvmStatic
+        fun newIssueUrl(title: String, body: String): String {
+            val t = android.net.Uri.encode(title.take(120))
+            var b = body
+            while (android.net.Uri.encode(b).length > 6500 && b.length > 200) {
+                b = b.take((b.length * 0.8).toInt()) + "\n…(đã cắt bớt)"
+            }
+            return "$R_NEW_ISSUE_URL?title=$t&body=${android.net.Uri.encode(b)}"
+        }
     }
 }

@@ -169,6 +169,19 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.action_r_report) {
+            final String body = "**Mô tả lỗi / góp ý:**\n\n\n"
+                    + "**Các bước để gặp lỗi:**\n1. \n\n"
+                    + "_Kéo thả hoặc bấm vào khung này để đính kèm ảnh chụp màn hình, video, file._"
+                    + "\n\n---\n"
+                    + "* Phiên bản: " + org.schabi.newpipe.BuildConfig.VERSION_NAME + "\n"
+                    + "* Máy: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                    + ", Android " + android.os.Build.VERSION.RELEASE + "\n";
+            org.schabi.newpipe.util.external_communication.ShareUtils.openUrlInApp(
+                    requireContext(),
+                    org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
+            return true;
+        }
         if (item.getItemId() == R.id.action_r_check_update) {
             android.widget.Toast.makeText(requireContext(), R.string.r_checking_update,
                     android.widget.Toast.LENGTH_SHORT).show();

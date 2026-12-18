@@ -915,4 +915,5 @@
     <string name="r_overlay_open">Mở cài đặt</string>
     <string name="r_overlay_later">Để sau</string>
     <string name="r_overlay_never">Không hỏi lại</string>
+    <string name="r_report">Báo lỗi / góp ý</string>
 </resources>
