@@ -64,9 +64,49 @@ final class ViSubtitleLoader {
 
     @NonNull
     static Track load(@NonNull final SubtitlesStream stream) throws Exception {
-        final String url = stream.getContent().replaceAll("&fmt=[^&]*", "") + "&fmt=srv1";
-        final String xml = DownloaderImpl.getInstance().get(url).responseBody();
-        return new Track(stream.getLanguageTag(), merge(parse(xml)));
+        final String base = stream.getContent().replaceAll("&fmt=[^&]*", "");
+        final String srv1 = DownloaderImpl.getInstance().get(base + "&fmt=srv1").responseBody();
+        List<ViSegment> lines = parse(srv1);
+        android.util.Log.i("ViDub", "srv1 bytes=" + srv1.length() + " lines=" + lines.size());
+        if (lines.isEmpty()) {
+            // fall back to the format NewPipe itself uses for captions
+            final String ttml = DownloaderImpl.getInstance().get(stream.getContent())
+                    .responseBody();
+            lines = parseTtml(ttml);
+            android.util.Log.i("ViDub", "ttml bytes=" + ttml.length() + " lines=" + lines.size());
+        }
+        return new Track(stream.getLanguageTag(), merge(lines));
+    }
+
+    private static final Pattern TTML_P = Pattern.compile(
+            "<p[^>]*?begin=\"([^\"]+)\"[^>]*?end=\"([^\"]+)\"[^>]*>(.*?)</p>",
+            Pattern.DOTALL);
+
+    private static List<ViSegment> parseTtml(final String xml) {
+        final List<ViSegment> lines = new ArrayList<>();
+        final Matcher m = TTML_P.matcher(xml);
+        while (m.find()) {
+            final String raw = m.group(3).replaceAll("<br\\s*/?>", " ")
+                    .replaceAll("<[^>]+>", "");
+            final String text = Html.fromHtml(raw).toString().replaceAll("\\s+", " ").trim();
+            if (!text.isEmpty() && !text.startsWith("[")) {
+                lines.add(new ViSegment(clock(m.group(1)), clock(m.group(2)), text));
+            }
+        }
+        return lines;
+    }
+
+    /** "HH:MM:SS.mmm", "MM:SS.mmm" or "12.5s" to milliseconds. */
+    private static long clock(final String t) {
+        if (t.endsWith("s")) {
+            return (long) (Double.parseDouble(t.substring(0, t.length() - 1)) * 1000);
+        }
+        final String[] p = t.split(":");
+        double sec = 0;
+        for (final String part : p) {
+            sec = sec * 60 + Double.parseDouble(part);
+        }
+        return (long) (sec * 1000);
     }
 
     private static List<ViSegment> parse(final String xml) {

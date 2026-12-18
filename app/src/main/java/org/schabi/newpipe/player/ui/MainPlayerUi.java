@@ -394,6 +394,17 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
      * next lines of code will enable audio-only playback only if needed
      */
     private void onFragmentStopped() {
+        // a paused video stays paused, whatever the player was buffering
+        if (!player.getPlayWhenReady()) {
+            return;
+        }
+        final android.os.PowerManager pm = (android.os.PowerManager)
+                context.getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) {
+            // screen turned off, not "went home": keep the sound, never pop up a window
+            player.useVideoAndSubtitles(false);
+            return;
+        }
         if (player.isPlaying() || player.isLoading()) {
             switch (getMinimizeOnExitAction(context)) {
                 case MINIMIZE_ON_EXIT_MODE_BACKGROUND:
