@@ -463,6 +463,37 @@ public final class ViDubManager {
     // Settings
     // ---------------------------------------------------------------------------------------
 
+    /** In the popup player there is no activity window, so dialogs go on the overlay layer. */
+    private static AlertDialog.Builder dialog(final Context ui) {
+        Context c = ui;
+        while (c instanceof android.content.ContextWrapper && !(c instanceof android.app.Activity)) {
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        if (c instanceof android.app.Activity) {
+            return new AlertDialog.Builder(ui);
+        }
+        return new OverlayBuilder(new android.view.ContextThemeWrapper(ui,
+                androidx.appcompat.R.style.Theme_AppCompat_DayNight_Dialog_Alert));
+    }
+
+    private static final class OverlayBuilder extends AlertDialog.Builder {
+        OverlayBuilder(final Context c) {
+            super(c);
+        }
+
+        @Override
+        public AlertDialog show() {
+            final AlertDialog d = create();
+            if (d.getWindow() != null) {
+                d.getWindow().setType(android.os.Build.VERSION.SDK_INT >= 26
+                        ? android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : android.view.WindowManager.LayoutParams.TYPE_PHONE);
+            }
+            d.show();
+            return d;
+        }
+    }
+
     private void showSettings(final Context ui) {
         final String[] items = {
                 "Bộ đọc giọng",
@@ -471,7 +502,7 @@ public final class ViDubManager {
                 "Tiếng gốc khi đang đọc: " + Math.round(prefs.getFloat(K_DUCK, 0.2f) * 100) + "%",
                 "Xóa các bản dịch đã lưu"
         };
-        new AlertDialog.Builder(ui)
+        dialog(ui)
                 .setTitle("Tiếng Việt")
                 .setItems(items, (d, which) -> {
                     switch (which) {
@@ -512,7 +543,7 @@ public final class ViDubManager {
         for (int i = 0; i < values.length; i++) {
             labels[i] = "%".equals(unit) ? Math.round(values[i] * 100) + "%" : values[i] + "x";
         }
-        new AlertDialog.Builder(ui).setTitle(title).setItems(labels, (d, w) ->
+        dialog(ui).setTitle(title).setItems(labels, (d, w) ->
                 prefs.edit().putFloat(key, values[w]).apply()).show();
     }
 
@@ -524,7 +555,7 @@ public final class ViDubManager {
         for (int i = 0; i < engines.size(); i++) {
             labels[i + 1] = engines.get(i).label;
         }
-        new AlertDialog.Builder(ui).setTitle("Bộ đọc giọng").setItems(labels, (d, w) -> {
+        dialog(ui).setTitle("Bộ đọc giọng").setItems(labels, (d, w) -> {
             prefs.edit().putString(K_ENGINE, w == 0 ? "" : engines.get(w - 1).name)
                     .putString(K_VOICE, "").apply();
             if (tts != null) {
@@ -561,7 +592,7 @@ public final class ViDubManager {
             final Voice v = voices.get(i);
             labels[i] = v.getName() + (v.isNetworkConnectionRequired() ? " (cần mạng)" : "");
         }
-        new AlertDialog.Builder(ui).setTitle("Giọng đọc").setItems(labels, (d, w) -> {
+        dialog(ui).setTitle("Giọng đọc").setItems(labels, (d, w) -> {
             prefs.edit().putString(K_VOICE, voices.get(w).getName()).apply();
             tts.setVoice(voices.get(w));
             tts.speak("Xin chào, đây là giọng đọc tiếng Việt.", TextToSpeech.QUEUE_FLUSH,
