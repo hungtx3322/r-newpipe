@@ -1648,7 +1648,8 @@ public final class VideoDetailFragment
 
         final boolean noVideoStreams =
                 info.getVideoStreams().isEmpty() && info.getVideoOnlyStreams().isEmpty();
-        binding.detailControlsPopup.setVisibility(noVideoStreams ? View.GONE : View.VISIBLE);
+        // R-NewPipe: popup opens automatically when leaving the app, no manual button
+        binding.detailControlsPopup.setVisibility(View.GONE);
         binding.detailThumbnailPlayButton.setImageResource(
                 noVideoStreams ? R.drawable.ic_headset_shadow : R.drawable.ic_play_arrow_shadow);
     }

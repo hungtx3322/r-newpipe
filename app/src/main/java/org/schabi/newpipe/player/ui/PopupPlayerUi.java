@@ -178,7 +178,9 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         binding.playWithKodi.setVisibility(View.GONE);
         binding.openInBrowser.setVisibility(View.GONE);
         binding.switchMute.setVisibility(View.GONE);
-        binding.playerCloseButton.setVisibility(View.GONE);
+        // R-NewPipe: an X on the popup closes it and stops playback
+        binding.playerCloseButton.setVisibility(View.VISIBLE);
+        binding.playerCloseButton.setOnClickListener(v -> closePopup());
         binding.topControls.bringToFront();
         binding.topControls.setClickable(false);
         binding.topControls.setFocusable(false);
