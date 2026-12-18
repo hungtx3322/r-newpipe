@@ -169,6 +169,13 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.action_r_check_update) {
+            android.widget.Toast.makeText(requireContext(), R.string.r_checking_update,
+                    android.widget.Toast.LENGTH_SHORT).show();
+            org.schabi.newpipe.NewVersionWorker
+                    .enqueueNewVersionCheckingWork(requireContext(), true);
+            return true;
+        }
         if (item.getItemId() == R.id.action_search) {
             try {
                 NavigationHelper.openSearchFragment(getFM(),

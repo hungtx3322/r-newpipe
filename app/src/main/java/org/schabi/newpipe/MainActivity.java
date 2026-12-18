@@ -206,8 +206,8 @@ public class MainActivity extends AppCompatActivity {
 
         final App app = App.getInstance();
 
-        // R-NewPipe: update checks against our own GitHub releases are on by default
-        if (sharedPreferences.getBoolean(app.getString(R.string.update_app_key), true)) {
+        // R-NewPipe: updates are only checked from the menu button, never in the background
+        if (false) {
             // Start the worker which is checking all conditions
             // and eventually searching for a new version.
             NewVersionWorker.enqueueNewVersionCheckingWork(app, false);

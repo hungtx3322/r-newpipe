@@ -906,4 +906,8 @@
     <string name="api23_requirement_dialog_message">Unfortunately NewPipe depends on a few libraries that dropped support for Android 5.0 and 5.1. The next NewPipe release will therefore only work on devices with Android 6 or higher, sadly. Read more in the blogpost.</string>
     <string name="api23_requirement_dialog_blogpost">Blogpost</string>
     <string name="r_discover_title">Khám phá</string>
+    <string name="r_check_update">Kiểm tra cập nhật</string>
+    <string name="r_checking_update">Đang kiểm tra cập nhật…</string>
+    <string name="r_update_found">Có bản mới, đang mở trang tải</string>
+    <string name="r_update_failed">Không kiểm tra được, thử lại sau</string>
 </resources>

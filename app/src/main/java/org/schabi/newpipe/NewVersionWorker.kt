@@ -58,6 +58,15 @@ class NewVersionWorker(
         // A pending intent to open the apk location url in the browser.
         val intent = Intent(Intent.ACTION_VIEW, apkLocationUrl?.toUri())
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (inputData.getBoolean(IS_MANUAL, false) && apkLocationUrl != null) {
+            // R-NewPipe: the user pressed the update button, open the download right away
+            ContextCompat.getMainExecutor(applicationContext).execute {
+                Toast.makeText(applicationContext, R.string.r_update_found, Toast.LENGTH_SHORT)
+                    .show()
+                applicationContext.startActivity(intent)
+            }
+            return
+        }
         val pendingIntent = PendingIntentCompat.getActivity(
             applicationContext,
             0,
@@ -150,6 +159,12 @@ class NewVersionWorker(
             Result.success()
         } catch (e: IOException) {
             Log.w(TAG, "Could not fetch NewPipe API: probably network problem", e)
+            if (inputData.getBoolean(IS_MANUAL, false)) {
+                ContextCompat.getMainExecutor(applicationContext).execute {
+                    Toast.makeText(applicationContext, R.string.r_update_failed, Toast.LENGTH_SHORT)
+                        .show()
+                }
+            }
             Result.failure()
         } catch (e: ReCaptchaException) {
             Log.e(TAG, "ReCaptchaException should never happen here.", e)
