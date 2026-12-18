@@ -1,0 +1,578 @@
+package org.schabi.newpipe.player.rvi;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.util.Log;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.preference.PreferenceManager;
+
+import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.text.Cue;
+import com.google.android.exoplayer2.ui.SubtitleView;
+
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.SubtitlesStream;
+import org.schabi.newpipe.player.Player;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/**
+ * Vietnamese subtitles (ML Kit translation) and text-to-speech dubbing for one player.
+ * Nothing runs while the mode is off; TTS is only started in dubbing mode.
+ */
+public final class ViDubManager {
+    private static final String TAG = "ViDub";
+    public static final int MODE_OFF = 0;
+    public static final int MODE_SUBS = 1;
+    public static final int MODE_DUB = 2;
+
+    private static final String K_MODE = "r_vi_mode";
+    private static final String K_ENGINE = "r_vi_engine";
+    private static final String K_VOICE = "r_vi_voice";
+    private static final String K_RATE = "r_vi_rate";
+    private static final String K_DUCK = "r_vi_duck";
+    private static final long TICK_MS = 200;
+    // Vietnamese TTS speaks roughly this many characters per second at rate 1.0
+    private static final float CHARS_PER_SEC = 14f;
+
+    private final Player player;
+    private final Context context;
+    private final SharedPreferences prefs;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ViTranslator translator = new ViTranslator();
+
+    @Nullable
+    private SubtitleView subtitleView;
+    @Nullable
+    private TextView button;
+    @Nullable
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private String ttsEngine;
+
+    private int mode;
+    @Nullable
+    private String videoId;
+    private volatile List<ViSegment> segments = Collections.emptyList();
+    private volatile long lastPositionMs = 0;
+    @Nullable
+    private Future<?> job;
+    private int shownIndex = -2;
+    private int spokenIndex = -1;
+    private boolean ducked = false;
+    private float volumeBeforeDuck = 1f;
+    private boolean ticking = false;
+
+    private ViDubManager(@NonNull final Player player) {
+        this.player = player;
+        this.context = player.getContext().getApplicationContext();
+        this.prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        this.mode = prefs.getInt(K_MODE, MODE_OFF);
+    }
+
+    @NonNull
+    public static ViDubManager of(@NonNull final Player player) {
+        if (player.rViManager == null) {
+            player.rViManager = new ViDubManager(player);
+        }
+        return player.rViManager;
+    }
+
+    public boolean isActive() {
+        return mode != MODE_OFF;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Views
+    // ---------------------------------------------------------------------------------------
+
+    public void attach(@NonNull final SubtitleView view, @NonNull final TextView modeButton) {
+        subtitleView = view;
+        button = modeButton;
+        modeButton.setOnClickListener(v -> cycleMode());
+        modeButton.setOnLongClickListener(v -> {
+            showSettings(v.getContext());
+            return true;
+        });
+        shownIndex = -2;
+        updateButton();
+        startTicking();
+    }
+
+    public void detach(@NonNull final SubtitleView view) {
+        if (subtitleView == view) {
+            subtitleView = null;
+            button = null;
+        }
+    }
+
+    private void updateButton() {
+        if (button == null) {
+            return;
+        }
+        button.setText(mode == MODE_DUB ? "VI ♪" : mode == MODE_SUBS ? "VI CC" : "VI");
+        button.setAlpha(mode == MODE_OFF ? 0.5f : 1f);
+    }
+
+    private void cycleMode() {
+        mode = (mode + 1) % 3;
+        prefs.edit().putInt(K_MODE, mode).apply();
+        updateButton();
+        toast(mode == MODE_DUB ? "Phụ đề + lồng tiếng Việt"
+                : mode == MODE_SUBS ? "Phụ đề tiếng Việt" : "Tắt tiếng Việt");
+        if (mode == MODE_OFF) {
+            stopSpeech();
+            showCue(null);
+            if (tts != null) {
+                tts.shutdown();
+                tts = null;
+                ttsReady = false;
+            }
+            return;
+        }
+        if (mode == MODE_DUB) {
+            ensureTts();
+        }
+        shownIndex = -2;
+        spokenIndex = -1;
+        if (segments.isEmpty()) {
+            final StreamInfo info = player.getCurrentStreamInfo().orElse(null);
+            if (info != null) {
+                onStream(info);
+            }
+        }
+        startTicking();
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Loading and translation
+    // ---------------------------------------------------------------------------------------
+
+    public void onStream(@NonNull final StreamInfo info) {
+        if (info.getId().equals(videoId) && !segments.isEmpty()) {
+            return;
+        }
+        videoId = info.getId();
+        segments = Collections.emptyList();
+        shownIndex = -2;
+        spokenIndex = -1;
+        showCue(null);
+        if (job != null) {
+            job.cancel(true);
+        }
+        if (mode == MODE_OFF) {
+            return;
+        }
+        final String id = videoId;
+        job = worker.submit(() -> load(info, id));
+    }
+
+    private void load(final StreamInfo info, final String id) {
+        try {
+            final List<ViSegment> cached = ViCache.read(context, id);
+            if (cached != null) {
+                segments = cached;
+                return;
+            }
+            final SubtitlesStream stream = ViSubtitleLoader.pick(info);
+            if (stream == null) {
+                toast("Video này không có phụ đề để dịch");
+                return;
+            }
+            final ViSubtitleLoader.Track track = ViSubtitleLoader.load(stream);
+            if (!id.equals(videoId)) {
+                return;
+            }
+            final boolean alreadyVi = track.language != null && track.language.startsWith("vi");
+            if (alreadyVi) {
+                for (final ViSegment s : track.segments) {
+                    s.vi = s.source;
+                }
+                segments = track.segments;
+                ViCache.write(context, id, track.segments);
+                return;
+            }
+            segments = track.segments; // shows source text until translated
+            if (!translator.prepare(track.language)) {
+                toast("Không dịch được ngôn ngữ này");
+                return;
+            }
+            translateFromPosition(track.segments, id);
+            if (id.equals(videoId)) {
+                ViCache.write(context, id, track.segments);
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (final Exception e) {
+            Log.w(TAG, "Vietnamese subtitles failed", e);
+            toast("Không tải được phụ đề tiếng Việt");
+        }
+    }
+
+    /** Translates what is about to be heard first, then the rest. */
+    private void translateFromPosition(final List<ViSegment> list, final String id)
+            throws Exception {
+        int remaining = list.size();
+        while (remaining > 0 && id.equals(videoId) && !Thread.currentThread().isInterrupted()) {
+            final long pos = lastPositionMs;
+            ViSegment next = null;
+            for (final ViSegment s : list) {
+                if (s.vi == null && s.endMs >= pos) {
+                    next = s;
+                    break;
+                }
+            }
+            if (next == null) {
+                for (final ViSegment s : list) {
+                    if (s.vi == null) {
+                        next = s;
+                        break;
+                    }
+                }
+            }
+            if (next == null) {
+                return;
+            }
+            next.vi = translator.translate(next.source);
+            remaining--;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Playback sync
+    // ---------------------------------------------------------------------------------------
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (mode == MODE_OFF || (subtitleView == null && mode != MODE_DUB)) {
+                ticking = false;
+                return;
+            }
+            onTick();
+            main.postDelayed(this, TICK_MS);
+        }
+    };
+
+    private void startTicking() {
+        if (!ticking && mode != MODE_OFF) {
+            ticking = true;
+            main.postDelayed(tick, TICK_MS);
+        }
+    }
+
+    private void onTick() {
+        final ExoPlayer exo = player.getExoPlayer();
+        if (exo == null) {
+            return;
+        }
+        final long pos = exo.getCurrentPosition();
+        lastPositionMs = pos;
+        final List<ViSegment> list = segments;
+        final int idx = find(list, pos);
+        final ViSegment seg = idx >= 0 ? list.get(idx) : null;
+        final String text = seg == null ? null : (seg.vi != null ? seg.vi : seg.source);
+
+        if (idx != shownIndex) {
+            showCue(text);
+            shownIndex = idx;
+            shownTranslated = seg == null || seg.vi != null;
+        } else if (seg != null && !shownTranslated && seg.vi != null) {
+            // translation arrived while this line was on screen
+            showCue(seg.vi);
+            shownTranslated = true;
+        }
+
+        if (mode != MODE_DUB) {
+            return;
+        }
+        if (!exo.isPlaying()) {
+            stopSpeech();
+            return;
+        }
+        if (seg != null && idx != spokenIndex && seg.vi != null && pos - seg.startMs < 1500) {
+            spokenIndex = idx;
+            speak(seg, list, idx);
+        }
+    }
+
+    private boolean shownTranslated = false;
+
+    private static int find(final List<ViSegment> list, final long pos) {
+        int lo = 0;
+        int hi = list.size() - 1;
+        int found = -1;
+        while (lo <= hi) {
+            final int mid = (lo + hi) >>> 1;
+            if (list.get(mid).startMs <= pos) {
+                found = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        if (found >= 0 && pos > list.get(found).endMs) {
+            return -1;
+        }
+        return found;
+    }
+
+    private void showCue(@Nullable final String text) {
+        if (subtitleView == null) {
+            return;
+        }
+        if (text == null) {
+            subtitleView.setCues(Collections.emptyList());
+        } else {
+            final List<Cue> cues = new ArrayList<>(1);
+            cues.add(new Cue.Builder().setText(text).build());
+            subtitleView.setCues(cues);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Text to speech
+    // ---------------------------------------------------------------------------------------
+
+    private void ensureTts() {
+        final String engine = prefs.getString(K_ENGINE, "");
+        if (tts != null && engine.equals(ttsEngine)) {
+            return;
+        }
+        if (tts != null) {
+            tts.shutdown();
+        }
+        ttsReady = false;
+        ttsEngine = engine;
+        final TextToSpeech.OnInitListener onInit = status -> {
+            if (status != TextToSpeech.SUCCESS || tts == null) {
+                toast("Không khởi động được bộ đọc");
+                return;
+            }
+            tts.setLanguage(new Locale("vi", "VN"));
+            final String voiceName = prefs.getString(K_VOICE, "");
+            if (!voiceName.isEmpty() && tts.getVoices() != null) {
+                for (final Voice v : tts.getVoices()) {
+                    if (v.getName().equals(voiceName)) {
+                        tts.setVoice(v);
+                    }
+                }
+            }
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(final String utteranceId) {
+                    main.post(ViDubManager.this::duck);
+                }
+
+                @Override
+                public void onDone(final String utteranceId) {
+                    main.post(ViDubManager.this::unduck);
+                }
+
+                @Override
+                public void onError(final String utteranceId) {
+                    main.post(ViDubManager.this::unduck);
+                }
+            });
+            ttsReady = true;
+        };
+        tts = engine.isEmpty() ? new TextToSpeech(context, onInit)
+                : new TextToSpeech(context, onInit, engine);
+    }
+
+    private void speak(final ViSegment seg, final List<ViSegment> list, final int idx) {
+        if (tts == null) {
+            ensureTts();
+            return;
+        }
+        if (!ttsReady) {
+            return;
+        }
+        final float base = prefs.getFloat(K_RATE, 1.1f);
+        final long nextStart = idx + 1 < list.size() ? list.get(idx + 1).startMs : seg.endMs;
+        final float available = Math.max(0.8f, (nextStart - seg.startMs) / 1000f);
+        final float needed = seg.vi.length() / (CHARS_PER_SEC * base);
+        // speed up long sentences so the voice keeps pace with the video
+        final float rate = base * Math.min(1.8f, Math.max(1f, needed / available));
+        tts.setSpeechRate(rate);
+        final Bundle params = new Bundle();
+        tts.speak(seg.vi, TextToSpeech.QUEUE_FLUSH, params, "s" + idx);
+    }
+
+    private void stopSpeech() {
+        if (tts != null && ttsReady && tts.isSpeaking()) {
+            tts.stop();
+        }
+        unduck();
+    }
+
+    private void duck() {
+        final ExoPlayer exo = player.getExoPlayer();
+        if (exo == null || ducked) {
+            return;
+        }
+        volumeBeforeDuck = exo.getVolume();
+        exo.setVolume(volumeBeforeDuck * prefs.getFloat(K_DUCK, 0.2f));
+        ducked = true;
+    }
+
+    private void unduck() {
+        final ExoPlayer exo = player.getExoPlayer();
+        if (exo == null || !ducked) {
+            return;
+        }
+        exo.setVolume(volumeBeforeDuck);
+        ducked = false;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Settings
+    // ---------------------------------------------------------------------------------------
+
+    private void showSettings(final Context ui) {
+        final String[] items = {
+                "Bộ đọc giọng",
+                "Giọng đọc",
+                "Tốc độ đọc: " + prefs.getFloat(K_RATE, 1.1f) + "x",
+                "Tiếng gốc khi đang đọc: " + Math.round(prefs.getFloat(K_DUCK, 0.2f) * 100) + "%",
+                "Xóa các bản dịch đã lưu"
+        };
+        new AlertDialog.Builder(ui)
+                .setTitle("Tiếng Việt")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            chooseEngine(ui);
+                            break;
+                        case 1:
+                            chooseVoice(ui);
+                            break;
+                        case 2:
+                            chooseFloat(ui, K_RATE, "Tốc độ đọc",
+                                    new float[]{0.8f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f}, "x");
+                            break;
+                        case 3:
+                            chooseFloat(ui, K_DUCK, "Tiếng gốc khi đang đọc",
+                                    new float[]{0f, 0.1f, 0.2f, 0.35f, 0.5f, 1f}, "%");
+                            break;
+                        default:
+                            final java.io.File dir = new java.io.File(context.getCacheDir(),
+                                    "r_vi");
+                            final java.io.File[] files = dir.listFiles();
+                            if (files != null) {
+                                for (final java.io.File f : files) {
+                                    //noinspection ResultOfMethodCallIgnored
+                                    f.delete();
+                                }
+                            }
+                            toast("Đã xóa");
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void chooseFloat(final Context ui, final String key, final String title,
+                             final float[] values, final String unit) {
+        final String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = "%".equals(unit) ? Math.round(values[i] * 100) + "%" : values[i] + "x";
+        }
+        new AlertDialog.Builder(ui).setTitle(title).setItems(labels, (d, w) ->
+                prefs.edit().putFloat(key, values[w]).apply()).show();
+    }
+
+    private void chooseEngine(final Context ui) {
+        final TextToSpeech probe = tts != null ? tts : new TextToSpeech(context, s -> { });
+        final List<TextToSpeech.EngineInfo> engines = probe.getEngines();
+        final String[] labels = new String[engines.size() + 1];
+        labels[0] = "Mặc định của máy";
+        for (int i = 0; i < engines.size(); i++) {
+            labels[i + 1] = engines.get(i).label;
+        }
+        new AlertDialog.Builder(ui).setTitle("Bộ đọc giọng").setItems(labels, (d, w) -> {
+            prefs.edit().putString(K_ENGINE, w == 0 ? "" : engines.get(w - 1).name)
+                    .putString(K_VOICE, "").apply();
+            if (tts != null) {
+                tts.shutdown();
+                tts = null;
+            }
+            if (mode == MODE_DUB) {
+                ensureTts();
+            }
+        }).show();
+        if (probe != tts) {
+            probe.shutdown();
+        }
+    }
+
+    private void chooseVoice(final Context ui) {
+        if (tts == null || !ttsReady || tts.getVoices() == null) {
+            ensureTts();
+            toast("Bật chế độ lồng tiếng (VI ♪) rồi chọn giọng");
+            return;
+        }
+        final List<Voice> voices = new ArrayList<>();
+        for (final Voice v : tts.getVoices()) {
+            if ("vi".equals(v.getLocale().getLanguage())) {
+                voices.add(v);
+            }
+        }
+        if (voices.isEmpty()) {
+            toast("Bộ đọc này chưa có giọng tiếng Việt");
+            return;
+        }
+        final String[] labels = new String[voices.size()];
+        for (int i = 0; i < voices.size(); i++) {
+            final Voice v = voices.get(i);
+            labels[i] = v.getName() + (v.isNetworkConnectionRequired() ? " (cần mạng)" : "");
+        }
+        new AlertDialog.Builder(ui).setTitle("Giọng đọc").setItems(labels, (d, w) -> {
+            prefs.edit().putString(K_VOICE, voices.get(w).getName()).apply();
+            tts.setVoice(voices.get(w));
+            tts.speak("Xin chào, đây là giọng đọc tiếng Việt.", TextToSpeech.QUEUE_FLUSH,
+                    null, "preview");
+        }).show();
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private void toast(final String msg) {
+        main.post(() -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show());
+    }
+
+    public void release() {
+        main.removeCallbacks(tick);
+        ticking = false;
+        if (job != null) {
+            job.cancel(true);
+        }
+        worker.shutdownNow();
+        translator.close();
+        unduck();
+        if (tts != null) {
+            tts.shutdown();
+            tts = null;
+        }
+        subtitleView = null;
+        button = null;
+    }
+}

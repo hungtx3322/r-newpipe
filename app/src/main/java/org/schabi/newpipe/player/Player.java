@@ -197,6 +197,9 @@ public final class Player implements PlaybackListener, Listener {
 
     @Nullable
     private PlayQueueItem currentItem;
+    /** R-NewPipe: Vietnamese subtitles and dubbing, created on first use. */
+    @Nullable
+    public org.schabi.newpipe.player.rvi.ViDubManager rViManager;
     @Nullable
     private MediaItemTag currentMetadata;
     @Nullable
@@ -697,6 +700,10 @@ public final class Player implements PlaybackListener, Listener {
     public void destroy() {
         if (DEBUG) {
             Log.d(TAG, "destroy() called");
+        }
+        if (rViManager != null) {
+            rViManager.release();
+            rViManager = null;
         }
 
         saveStreamProgressState();

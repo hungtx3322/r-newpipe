@@ -297,6 +297,20 @@
                         tools:ignore="HardcodedText,RtlHardcoded"
                         tools:text="FIT" />
 
+                    <org.schabi.newpipe.views.NewPipeTextView
+                        android:id="@+id/rViButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="35dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:minWidth="44dp"
+                        android:padding="@dimen/player_main_buttons_padding"
+                        android:text="VI"
+                        android:textColor="@android:color/white"
+                        android:textStyle="bold"
+                        tools:ignore="HardcodedText,RtlHardcoded" />
+
                     <FrameLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"

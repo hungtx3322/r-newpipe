@@ -243,6 +243,9 @@ dependencies {
     // Desugaring
     coreLibraryDesugaring(libs.android.desugar)
 
+    // R-NewPipe: on-device translation for Vietnamese subtitles and dubbing
+    implementation("com.google.mlkit:translate:17.0.3")
+
     // NewPipe libraries
     implementation(projects.shared)
     implementation(libs.newpipe.nanojson)

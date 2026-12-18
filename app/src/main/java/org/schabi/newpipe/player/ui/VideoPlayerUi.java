@@ -177,6 +177,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     private void initViews() {
         setupSubtitleView();
+        org.schabi.newpipe.player.rvi.ViDubManager.of(player)
+                .attach(binding.subtitleView, binding.rViButton);
 
         binding.resizeTextView
                 .setText(PlayerHelper.resizeTypeOf(context, binding.surfaceView.getResizeMode()));
@@ -425,6 +427,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void destroy() {
         super.destroy();
+        if (player.rViManager != null) {
+            player.rViManager.detach(binding.subtitleView);
+        }
         binding.endScreen.setImageDrawable(null);
         deinitPlayerSeekOverlay();
         deinitListeners();
@@ -1074,6 +1079,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onMetadataChanged(@NonNull final StreamInfo info) {
         super.onMetadataChanged(info);
+        org.schabi.newpipe.player.rvi.ViDubManager.of(player).onStream(info);
 
         updateStreamRelatedViews();
 
@@ -1472,6 +1478,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onCues(@NonNull final List<Cue> cues) {
         super.onCues(cues);
+        if (player.rViManager != null && player.rViManager.isActive()) {
+            return; // Vietnamese mode draws its own subtitles
+        }
         binding.subtitleView.setCues(cues);
     }
 
