@@ -89,10 +89,6 @@ class NewVersionWorker(
 
     @Throws(IOException::class, ReCaptchaException::class)
     private fun checkNewVersion() {
-        // Check if the current apk is a github one or not.
-        if (!ReleaseVersionUtil.isReleaseApk) {
-            return
-        }
 
         if (!inputData.getBoolean(IS_MANUAL, false)) {
             val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
@@ -126,14 +122,19 @@ class NewVersionWorker(
 
         // Parse the json from the response.
         try {
-            val newpipeVersionInfo = JsonParser.`object`()
-                .from(response.responseBody()).getObject("flavors")
-                .getObject("newpipe")
-
-            val versionName = newpipeVersionInfo.getString("version")
-            val versionCode = newpipeVersionInfo.getInt("version_code")
-            val apkLocationUrl = newpipeVersionInfo.getString("apk")
-            compareAppVersionAndShowNotification(versionName, apkLocationUrl, versionCode)
+            // R-NewPipe: latest GitHub release, tag "build-<run>", versionCode = 2000 + run
+            val release = JsonParser.`object`().from(response.responseBody())
+            val tag = release.getString("tag_name") ?: return
+            val run = tag.removePrefix("build-").toIntOrNull() ?: return
+            val assets = release.getArray("assets")
+            var apkLocationUrl: String? = null
+            for (i in 0 until assets.size) {
+                val url = assets.getObject(i).getString("browser_download_url")
+                if (url != null && url.endsWith(".apk")) {
+                    apkLocationUrl = url
+                }
+            }
+            compareAppVersionAndShowNotification("build $run", apkLocationUrl, 2000 + run)
         } catch (e: JsonParserException) {
             // Most likely something is wrong in data received from NEWPIPE_API_URL.
             // Do not alarm user and fail silently.
@@ -159,7 +160,8 @@ class NewVersionWorker(
     companion object {
         private val DEBUG = MainActivity.DEBUG
         private val TAG = NewVersionWorker::class.java.simpleName
-        private const val NEWPIPE_API_URL = "https://newpipe.net/api/data.json"
+        private const val NEWPIPE_API_URL =
+            "https://api.github.com/repos/hungtx3322/r-newpipe/releases/latest"
         private const val IS_MANUAL = "isManual"
 
         /**

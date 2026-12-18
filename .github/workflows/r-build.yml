@@ -40,7 +40,10 @@ jobs:
       - name: Build APK
         env:
           R_KEYSTORE_PASSWORD: ${{ secrets.R_KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleContinuous --stacktrace -DskipFormatKtlint
+        run: >
+          ./gradlew assembleContinuous --stacktrace -DskipFormatKtlint
+          -DversionCodeOverride=$((2000 + ${{ github.run_number }}))
+          -DversionNameSuffix=-r${{ github.run_number }}
       - name: Rename APK
         run: |
           mkdir out

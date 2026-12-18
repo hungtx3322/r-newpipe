@@ -13,7 +13,7 @@ import org.schabi.newpipe.error.UserAction
 object ReleaseVersionUtil {
     // Public key of the certificate that is used in NewPipe release versions
     private const val RELEASE_CERT_PUBLIC_KEY_SHA256 =
-        "cb84069bd68116bafae5ee4ee5b08a567aa6d898404e7cb12f9e756df5cf5cab"
+        "47334c6bfa32e67fd906722fab956361a47a1b9b3b1938741864f4b58e146d7d"
 
     @OptIn(ExperimentalStdlibApi::class)
     val isReleaseApk by lazy {
