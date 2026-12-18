@@ -23,7 +23,10 @@ jobs:
           R_KEYSTORE_B64: ${{ secrets.R_KEYSTORE_B64 }}
         run: |
           if [ -n "$R_KEYSTORE_B64" ]; then
-            echo "$R_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/r.p12"
+            CLEAN=$(printf '%s' "$R_KEYSTORE_B64" | tr -d '[:space:]')
+            echo "secret length raw=${#R_KEYSTORE_B64} clean=${#CLEAN} (expected 5476)"
+            printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/r.p12"
+            echo "keystore bytes=$(wc -c < "$RUNNER_TEMP/r.p12") (expected 4106)"
             echo "R_KEYSTORE_PATH=$RUNNER_TEMP/r.p12" >> "$GITHUB_ENV"
           else
             echo "::warning::R_KEYSTORE_B64 secret missing, using throwaway debug key"
