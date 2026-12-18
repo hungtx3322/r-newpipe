@@ -55,6 +55,15 @@ configure<ApplicationExtension> {
         System.getProperty("versionNameSuffix")?.let { versionNameSuffix = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // R-NewPipe: only the tablet's CPU and only Vietnamese/English resources
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    androidResources {
+        localeFilters += setOf("vi", "en")
     }
 
     // R-NewPipe: stable signing key from CI secrets so updates install over each other

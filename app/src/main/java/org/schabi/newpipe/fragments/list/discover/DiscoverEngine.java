@@ -16,10 +16,8 @@ import org.schabi.newpipe.extractor.localization.ContentCountry;
 import org.schabi.newpipe.extractor.localization.Localization;
 import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory;
-import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.StreamType;
-import org.schabi.newpipe.util.ExtractorHelper;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -46,8 +44,8 @@ public final class DiscoverEngine {
     private static final String[] HOT_COUNTRIES = {"VN", "US", "JP", "KR", "GB", "IN", "FR", "BR"};
     private static final String[] FOREIGN_COUNTRIES = {"US", "GB", "CA", "AU"};
     // Kept small on purpose: the target device is a low-end tablet.
-    private static final int PARALLEL_REQUESTS = 3;
-    private static final int PER_SOURCE = 6;
+    private static final int PARALLEL_REQUESTS = 2;
+    private static final int PER_SOURCE = 8;
     private static final int MAX_AGE_DAYS = 120;
     private static final int HISTORY_SEEDS = 20;
 
@@ -65,6 +63,7 @@ public final class DiscoverEngine {
     private int seedCursor = 0;
     private int topicCursor = 0;
     private int hotCursor = 0;
+    private int batchCount = 0;
 
     public DiscoverEngine(@NonNull final Context context) {
         this.context = context.getApplicationContext();
@@ -92,29 +91,34 @@ public final class DiscoverEngine {
         final List<Callable<List<StreamInfoItem>>> jobs = new ArrayList<>();
         switch (mode) {
             case FOR_YOU:
-                addHistoryJobs(jobs, 3);
+                addHistoryJobs(jobs, 2);
                 if (jobs.isEmpty()) {
                     addTopicJobs(jobs, 3);
                 }
                 break;
             case HOT:
-                addHotJobs(jobs, 3);
+                addHotJobs(jobs, 2);
                 break;
             case TOPIC:
                 final DiscoverTopics.Topic topic = findTopic(topicId);
                 if (topic != null) {
                     jobs.add(() -> searchTopic(topic, false));
                     jobs.add(() -> searchTopic(topic, true));
-                    jobs.add(() -> searchTopic(topic, random.nextBoolean()));
                 }
                 break;
             case ALL:
             default:
-                addHistoryJobs(jobs, 2);
-                addTopicJobs(jobs, jobs.isEmpty() ? 4 : 3);
-                addHotJobs(jobs, 1);
+                // 3 requests per page: 1 similar-to-history, 1-2 topics, hot every other page
+                addHistoryJobs(jobs, 1);
+                addTopicJobs(jobs, jobs.isEmpty() ? 2 : 1);
+                if ((batchCount % 2) == 0) {
+                    addHotJobs(jobs, 1);
+                } else {
+                    addTopicJobs(jobs, 1);
+                }
                 break;
         }
+        batchCount++;
         return interleave(runAll(jobs));
     }
 
@@ -122,8 +126,8 @@ public final class DiscoverEngine {
 
     private void addHistoryJobs(final List<Callable<List<StreamInfoItem>>> jobs, final int n) {
         for (int i = 0; i < n && !historySeeds.isEmpty(); i++) {
-            final String url = historySeeds.get(seedCursor++ % historySeeds.size());
-            jobs.add(() -> related(url));
+            final String title = historySeeds.get(seedCursor++ % historySeeds.size());
+            jobs.add(() -> similar(title));
         }
     }
 
@@ -190,7 +194,7 @@ public final class DiscoverEngine {
                 }
                 if (historySeeds.size() < HISTORY_SEEDS
                         && e.getStreamEntity().getServiceId() == service.getServiceId()) {
-                    historySeeds.add(url);
+                    historySeeds.add(e.getStreamEntity().getTitle());
                 }
             }
             Collections.shuffle(historySeeds, random);
@@ -199,11 +203,28 @@ public final class DiscoverEngine {
         }
     }
 
-    private List<StreamInfoItem> related(final String url) throws Exception {
-        final StreamInfo info = ExtractorHelper
-                .getStreamInfo(service.getServiceId(), url, false).blockingGet();
+    /**
+     * Videos similar to a watched one. Uses a plain search on the title's key words: loading the
+     * full stream page for its related list would also fetch and decode YouTube's player, which
+     * is far too heavy for the tablet.
+     */
+    private List<StreamInfoItem> similar(final String title) throws Exception {
+        final StringBuilder query = new StringBuilder();
+        int words = 0;
+        for (final String w : title.split("[\\s|\\-–:,.!?()\\[\\]#\"']+")) {
+            if (w.length() > 2 && words < 5) {
+                query.append(w).append(' ');
+                words++;
+            }
+        }
+        if (words == 0) {
+            return new ArrayList<>();
+        }
+        final SearchExtractor extractor = service.getSearchExtractor(query.toString().trim(),
+                List.of(YoutubeSearchQueryHandlerFactory.VIDEOS), "");
+        extractor.fetchPage();
         final List<StreamInfoItem> out = new ArrayList<>();
-        for (final InfoItem item : info.getRelatedItems()) {
+        for (final InfoItem item : extractor.getInitialPage().getItems()) {
             if (item instanceof StreamInfoItem && acceptable((StreamInfoItem) item, false)) {
                 out.add((StreamInfoItem) item);
             }
