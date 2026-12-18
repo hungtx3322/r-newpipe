@@ -117,7 +117,7 @@
         <ListPreference
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:defaultValue="seekbar_preview_thumbnail_high_quality"
+            android:defaultValue="seekbar_preview_thumbnail_low_quality"
             android:entries="@array/seekbar_preview_thumbnail_type_description"
             android:entryValues="@array/seekbar_preview_thumbnail_type_key"
             android:key="@string/seekbar_preview_thumbnail_key"

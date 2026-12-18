@@ -57,10 +57,10 @@ public final class SeekbarPreviewThumbnailHelper {
                 context.getString(R.string.seekbar_preview_thumbnail_key), "");
         if (type.equals(context.getString(R.string.seekbar_preview_thumbnail_none))) {
             return NONE;
-        } else if (type.equals(context.getString(R.string.seekbar_preview_thumbnail_low_quality))) {
-            return LOW_QUALITY;
+        } else if (type.equals(context.getString(R.string.seekbar_preview_thumbnail_high_quality))) {
+            return HIGH_QUALITY;
         } else {
-            return HIGH_QUALITY; // default
+            return LOW_QUALITY; // R-NewPipe default: lighter
         }
     }
 

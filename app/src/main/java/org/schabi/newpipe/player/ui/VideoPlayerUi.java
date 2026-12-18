@@ -179,6 +179,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         setupSubtitleView();
         org.schabi.newpipe.player.rvi.ViDubManager.of(player)
                 .attach(binding.subtitleView, binding.rViButton);
+        org.schabi.newpipe.player.rvi.SleepTimer.attach(binding.rSleepButton);
 
         binding.resizeTextView
                 .setText(PlayerHelper.resizeTypeOf(context, binding.surfaceView.getResizeMode()));

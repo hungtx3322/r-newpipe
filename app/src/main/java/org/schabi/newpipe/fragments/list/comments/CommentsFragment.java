@@ -55,7 +55,38 @@ public class CommentsFragment extends BaseListInfoFragment<CommentsInfoItem, Com
     public View onCreateView(@NonNull final LayoutInflater inflater,
                              @Nullable final ViewGroup container,
                              @Nullable final Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_comments, container, false);
+        final View content = inflater.inflate(R.layout.fragment_comments, container, false);
+        if (loadRequested) {
+            return content;
+        }
+        // comments are only fetched when asked for: saves data and memory on every video
+        final android.widget.FrameLayout root =
+                new android.widget.FrameLayout(inflater.getContext());
+        root.addView(content);
+        final android.widget.Button load = new android.widget.Button(inflater.getContext());
+        load.setText("Tải bình luận");
+        final android.widget.FrameLayout.LayoutParams lp =
+                new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.CENTER_HORIZONTAL | android.view.Gravity.TOP);
+        lp.topMargin = (int) (24 * inflater.getContext().getResources()
+                .getDisplayMetrics().density);
+        root.addView(load, lp);
+        load.setOnClickListener(v -> {
+            loadRequested = true;
+            root.removeView(load);
+            startLoading(false);
+        });
+        return root;
+    }
+
+    private boolean loadRequested = false;
+
+    @Override
+    protected void doInitialLoadLogic() {
+        if (loadRequested) {
+            super.doInitialLoadLogic();
+        }
     }
 
     @Override

@@ -1459,6 +1459,13 @@ public final class Player implements PlaybackListener, Listener {
             return;
         }
 
+        if (discontinuityReason == DISCONTINUITY_REASON_AUTO_TRANSITION
+                && org.schabi.newpipe.player.rvi.SleepTimer.consumeEndOfVideo()) {
+            pause();
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                    .post(service::destroyPlayerAndStopService);
+            return;
+        }
         // Refresh the playback if there is a transition to the next video
         final int newIndex = newPosition.mediaItemIndex;
         switch (discontinuityReason) {

@@ -1,12 +1,10 @@
 package org.schabi.newpipe
 
-import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.getSystemService
 import androidx.preference.PreferenceManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -129,8 +127,9 @@ open class App :
     override fun newImageLoader(context: Context): ImageLoader = ImageLoader
         .Builder(this)
         .logger(if (BuildConfig.DEBUG) DebugLogger() else null)
-        .allowRgb565(getSystemService<ActivityManager>()!!.isLowRamDevice)
-        .crossfade(true)
+        // R-NewPipe: thumbnails in 16-bit colour (half the memory), no fade animation
+        .allowRgb565(true)
+        .crossfade(false)
         .components {
             add(OkHttpNetworkFetcherFactory(callFactory = DownloaderImpl.getInstance().client))
         }.build()

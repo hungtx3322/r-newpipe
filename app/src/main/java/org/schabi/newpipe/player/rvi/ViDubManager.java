@@ -154,6 +154,7 @@ public final class ViDubManager {
         }
         if (mode == MODE_DUB) {
             ensureTts();
+            capResolutionForDub();
         }
         shownIndex = -2;
         spokenIndex = -1;
@@ -164,6 +165,16 @@ public final class ViDubManager {
             }
         }
         startTicking();
+    }
+
+    /** Decoding 720p+ and speaking at once is too much for a weak device. */
+    private void capResolutionForDub() {
+        final int height = player.getSelectedVideoStream()
+                .map(org.schabi.newpipe.extractor.stream.VideoStream::getHeight).orElse(0);
+        if (height > 480 && !player.popupPlayerSelected()) {
+            player.setPlaybackQuality("480p");
+            toast("Hạ xuống 480p để đọc giọng mượt hơn");
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -464,7 +475,7 @@ public final class ViDubManager {
     // ---------------------------------------------------------------------------------------
 
     /** In the popup player there is no activity window, so dialogs go on the overlay layer. */
-    private static AlertDialog.Builder dialog(final Context ui) {
+    static AlertDialog.Builder dialog(final Context ui) {
         Context c = ui;
         while (c instanceof android.content.ContextWrapper && !(c instanceof android.app.Activity)) {
             c = ((android.content.ContextWrapper) c).getBaseContext();

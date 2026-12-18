@@ -311,6 +311,23 @@
                         android:textStyle="bold"
                         tools:ignore="HardcodedText,RtlHardcoded" />
 
+                    <org.schabi.newpipe.views.NewPipeTextView
+                        android:id="@+id/rSleepButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="35dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:contentDescription="Hẹn giờ tắt"
+                        android:drawablePadding="2dp"
+                        android:gravity="center"
+                        android:minWidth="35dp"
+                        android:padding="@dimen/player_main_buttons_padding"
+                        android:textColor="@android:color/white"
+                        android:textStyle="bold"
+                        app:drawableStartCompat="@drawable/ic_hourglass_top"
+                        app:drawableTint="@android:color/white"
+                        tools:ignore="HardcodedText,RtlHardcoded" />
+
                     <FrameLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
