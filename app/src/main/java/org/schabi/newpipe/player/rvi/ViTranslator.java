@@ -18,6 +18,10 @@ final class ViTranslator {
     private Translator translator;
     @Nullable
     private String sourceLang;
+    private boolean downloading = false;
+    /** Called on the worker thread when a language pack must be downloaded first. */
+    @Nullable
+    Runnable onDownloadStart;
 
     /** @return false if the language cannot be translated on device */
     boolean prepare(@Nullable final String languageTag) throws Exception {
@@ -31,6 +35,12 @@ final class ViTranslator {
         }
         close();
         sourceLang = lang;
+        downloading = !Tasks.await(com.google.mlkit.common.model.RemoteModelManager.getInstance()
+                .isModelDownloaded(new com.google.mlkit.nl.translate.TranslateRemoteModel
+                        .Builder(lang).build()), 30, TimeUnit.SECONDS);
+        if (downloading && onDownloadStart != null) {
+            onDownloadStart.run();
+        }
         translator = Translation.getClient(new TranslatorOptions.Builder()
                 .setSourceLanguage(lang)
                 .setTargetLanguage(TranslateLanguage.VIETNAMESE)

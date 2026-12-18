@@ -58,6 +58,8 @@ public final class ViDubManager {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ViTranslator translator = new ViTranslator();
+    /** Source text is only shown while waiting when it is English (readable for the user). */
+    private volatile boolean showSourceWhileWaiting = true;
 
     @Nullable
     private SubtitleView subtitleView;
@@ -86,6 +88,8 @@ public final class ViDubManager {
         this.context = player.getContext().getApplicationContext();
         this.prefs = PreferenceManager.getDefaultSharedPreferences(context);
         this.mode = prefs.getInt(K_MODE, MODE_OFF);
+        translator.onDownloadStart = () ->
+                toast("Đang tải gói dịch tiếng Việt lần đầu (~30MB), vui lòng chờ…");
     }
 
     @NonNull
@@ -210,6 +214,7 @@ public final class ViDubManager {
                 ViCache.write(context, id, track.segments);
                 return;
             }
+            showSourceWhileWaiting = track.language == null || track.language.startsWith("en");
             segments = track.segments; // shows source text until translated
             if (!translator.prepare(track.language)) {
                 toast("Không dịch được ngôn ngữ này");
@@ -289,7 +294,8 @@ public final class ViDubManager {
         final List<ViSegment> list = segments;
         final int idx = find(list, pos);
         final ViSegment seg = idx >= 0 ? list.get(idx) : null;
-        final String text = seg == null ? null : (seg.vi != null ? seg.vi : seg.source);
+        final String text = seg == null ? null : seg.vi != null ? seg.vi
+                : showSourceWhileWaiting ? seg.source : null;
 
         if (idx != shownIndex) {
             showCue(text);
