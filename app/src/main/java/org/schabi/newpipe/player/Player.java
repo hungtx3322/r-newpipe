@@ -1563,10 +1563,21 @@ public final class Player implements PlaybackListener, Listener {
                 // switching to the buffering state
                 onBuffering();
                 break;
-            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_BAD_HTTP_STATUS:
-            case ERROR_CODE_IO_FILE_NOT_FOUND:
             case ERROR_CODE_IO_NO_PERMISSION:
+                // R-NewPipe: stream URLs expire (403). Drop the cached info and reload the
+                // same item from the current position once before giving up.
+                if (tryRecoverExpiredStream()) {
+                    isCatchableException = true;
+                    onBuffering();
+                    break;
+                }
+                if (!exoPlayerIsNull() && playQueue != null) {
+                    playQueue.error();
+                }
+                break;
+            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
+            case ERROR_CODE_IO_FILE_NOT_FOUND:
             case ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED:
             case ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE:
             case ERROR_CODE_PARSING_CONTAINER_MALFORMED:
@@ -1600,6 +1611,28 @@ public final class Player implements PlaybackListener, Listener {
         if (fragmentListener != null) {
             fragmentListener.onPlayerError(error, isCatchableException);
         }
+    }
+
+    @Nullable
+    private String lastRecoveredUrl;
+    private long lastRecoveredAt;
+
+    private boolean tryRecoverExpiredStream() {
+        if (exoPlayerIsNull() || playQueue == null || currentItem == null) {
+            return false;
+        }
+        final String url = currentItem.getUrl();
+        final long now = System.currentTimeMillis();
+        if (url.equals(lastRecoveredUrl) && now - lastRecoveredAt < 60_000) {
+            return false; // already retried this video just now, a real error
+        }
+        lastRecoveredUrl = url;
+        lastRecoveredAt = now;
+        org.schabi.newpipe.util.InfoCache.getInstance().removeInfo(currentItem.getServiceId(),
+                url, org.schabi.newpipe.util.InfoCache.Type.STREAM);
+        setRecovery();
+        reloadPlayQueueManager();
+        return true;
     }
 
     private void createErrorNotification(@NonNull final PlaybackException error) {

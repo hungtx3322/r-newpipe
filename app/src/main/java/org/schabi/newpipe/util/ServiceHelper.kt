@@ -139,7 +139,8 @@ object ServiceHelper {
         return if (serviceId == ServiceList.SoundCloud.serviceId) {
             TimeUnit.MILLISECONDS.convert(5, TimeUnit.MINUTES)
         } else {
-            TimeUnit.MILLISECONDS.convert(1, TimeUnit.HOURS)
+            // R-NewPipe: YouTube stream URLs go stale quickly, keep cached info short
+            TimeUnit.MILLISECONDS.convert(15, TimeUnit.MINUTES)
         }
     }
 
