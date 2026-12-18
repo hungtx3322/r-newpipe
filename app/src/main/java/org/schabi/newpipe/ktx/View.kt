@@ -76,12 +76,15 @@ fun View.animate(
     animate().setListener(null).cancel()
     isVisible = true
 
+    // R-NewPipe: same effects, ~40% shorter, so a weak device spends fewer frames on them
+    val quick = duration * 6 / 10
+    val wait = delay * 6 / 10
     when (animationType) {
-        AnimationType.ALPHA -> animateAlpha(enterOrExit, duration, delay, execOnEnd)
-        AnimationType.SCALE_AND_ALPHA -> animateScaleAndAlpha(enterOrExit, duration, delay, execOnEnd)
-        AnimationType.LIGHT_SCALE_AND_ALPHA -> animateLightScaleAndAlpha(enterOrExit, duration, delay, execOnEnd)
-        AnimationType.SLIDE_AND_ALPHA -> animateSlideAndAlpha(enterOrExit, duration, delay, execOnEnd)
-        AnimationType.LIGHT_SLIDE_AND_ALPHA -> animateLightSlideAndAlpha(enterOrExit, duration, delay, execOnEnd)
+        AnimationType.ALPHA -> animateAlpha(enterOrExit, quick, wait, execOnEnd)
+        AnimationType.SCALE_AND_ALPHA -> animateScaleAndAlpha(enterOrExit, quick, wait, execOnEnd)
+        AnimationType.LIGHT_SCALE_AND_ALPHA -> animateLightScaleAndAlpha(enterOrExit, quick, wait, execOnEnd)
+        AnimationType.SLIDE_AND_ALPHA -> animateSlideAndAlpha(enterOrExit, quick, wait, execOnEnd)
+        AnimationType.LIGHT_SLIDE_AND_ALPHA -> animateLightSlideAndAlpha(enterOrExit, quick, wait, execOnEnd)
     }
 }
 
@@ -253,16 +256,15 @@ fun View.slideUp(
     @FloatRange(from = 0.0, to = 1.0) translationPercent: Float = 1.0F,
     execOnEnd: Runnable? = null
 ) {
-    val newTranslationY = (resources.displayMetrics.heightPixels * translationPercent).toInt()
+    // R-NewPipe: lists only fade in briefly instead of sliding a whole screen of items up
     animate().setListener(null).cancel()
     alpha = 0f
-    translationY = newTranslationY.toFloat()
+    translationY = 0f
     isVisible = true
     animate()
         .alpha(1f)
-        .translationY(0f)
-        .setStartDelay(delay)
-        .setDuration(duration)
+        .setStartDelay(0)
+        .setDuration(minOf(duration, 100L))
         .setInterpolator(FastOutSlowInInterpolator())
         .setListener(ExecOnEndListener(execOnEnd))
         .start()
