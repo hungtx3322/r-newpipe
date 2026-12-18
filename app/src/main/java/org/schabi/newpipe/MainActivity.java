@@ -196,6 +196,14 @@ public class MainActivity extends AppCompatActivity {
         }
         // R-NewPipe: no consent prompt (updates come from the owner's own repo) and no
         // upstream announcement dialogs
+        // R-NewPipe: builds before 10 saved "background" as minimize action; switch once to popup
+        if (!sharedPreferences.getBoolean("r_popup_default_applied", false)) {
+            sharedPreferences.edit()
+                    .putString(getString(R.string.minimize_on_exit_key),
+                            getString(R.string.minimize_on_exit_popup_key))
+                    .putBoolean("r_popup_default_applied", true)
+                    .apply();
+        }
         if (savedInstanceState == null) {
             askOverlayPermissionIfNeeded();
         }
