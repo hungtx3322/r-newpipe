@@ -57,6 +57,18 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // R-NewPipe: stable signing key from CI secrets so updates install over each other
+    val rKeystore = System.getenv("R_KEYSTORE_PATH")
+    if (rKeystore != null) {
+        signingConfigs.create("r") {
+            storeFile = file(rKeystore)
+            storePassword = System.getenv("R_KEYSTORE_PASSWORD")
+            keyAlias = "r"
+            keyPassword = System.getenv("R_KEYSTORE_PASSWORD")
+            storeType = "pkcs12"
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -86,11 +98,14 @@ configure<ApplicationExtension> {
 
         register("continuous") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("r") ?: signingConfigs.getByName("debug")
             isDefault = true
 
             // suffix the app id and the app name with git branch name
-            if (normalizedWorkingBranch.isEmpty() || workingBranch in defaultBranches) {
+            if (workingBranch == "main" || System.getenv("GITHUB_REF_NAME") == "main") {
+                applicationIdSuffix = ".r"
+                resValue("string", "app_name", "R-NewPipe")
+            } else if (normalizedWorkingBranch.isEmpty() || workingBranch in defaultBranches) {
                 applicationIdSuffix = ".continuous"
                 resValue("string", "app_name", "NewPipe Continuous")
             } else {
