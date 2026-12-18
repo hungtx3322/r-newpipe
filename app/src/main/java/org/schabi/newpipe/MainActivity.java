@@ -196,8 +196,39 @@ public class MainActivity extends AppCompatActivity {
         }
         // R-NewPipe: no consent prompt (updates come from the owner's own repo) and no
         // upstream announcement dialogs
+        if (savedInstanceState == null) {
+            askOverlayPermissionIfNeeded();
+        }
 
         MigrationManager.showUserInfoIfPresent(this);
+    }
+
+    /**
+     * R-NewPipe: the popup opens automatically when leaving the app, but Android 10+ blocks
+     * opening the permission screen from the background, so ask while the app is visible.
+     */
+    private void askOverlayPermissionIfNeeded() {
+        if (android.provider.Settings.canDrawOverlays(this)
+                || sharedPreferences.getBoolean("r_overlay_never_ask", false)) {
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.r_overlay_title)
+                .setMessage(R.string.r_overlay_message)
+                .setPositiveButton(R.string.r_overlay_open, (d, w) -> {
+                    try {
+                        startActivity(new Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:" + getPackageName())));
+                    } catch (final android.content.ActivityNotFoundException ignored) {
+                        startActivity(new Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+                    }
+                })
+                .setNeutralButton(R.string.r_overlay_never, (d, w) -> sharedPreferences.edit()
+                        .putBoolean("r_overlay_never_ask", true).apply())
+                .setNegativeButton(R.string.r_overlay_later, null)
+                .show();
     }
 
     @Override
