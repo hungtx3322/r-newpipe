@@ -22,13 +22,24 @@ object PoTokenProviderImpl : PoTokenProvider {
     private var webPoTokenStreamingPot: String? = null
     private var webPoTokenGenerator: PoTokenGenerator? = null
 
+    @Volatile
+    private var recreateNext = false
+
+    /** R-NewPipe: streams got HTTP 403 even with fresh URLs, so build a new token next time. */
+    @JvmStatic
+    fun invalidate() {
+        recreateNext = true
+    }
+
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
         if (!webViewSupported || webViewBadImpl) {
             return null
         }
 
         try {
-            return getWebClientPoToken(videoId = videoId, forceRecreate = false)
+            val recreate = recreateNext
+            recreateNext = false
+            return getWebClientPoToken(videoId = videoId, forceRecreate = recreate)
         } catch (e: RuntimeException) {
             // RxJava's Single wraps exceptions into RuntimeErrors, so we need to unwrap them here
             when (val cause = e.cause) {

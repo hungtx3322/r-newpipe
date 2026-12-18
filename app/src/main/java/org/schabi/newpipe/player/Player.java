@@ -1630,6 +1630,7 @@ public final class Player implements PlaybackListener, Listener {
     @Nullable
     private String lastRecoveredUrl;
     private long lastRecoveredAt;
+    private int recoverAttempts;
 
     private boolean tryRecoverExpiredStream() {
         if (exoPlayerIsNull() || playQueue == null || currentItem == null) {
@@ -1638,8 +1639,16 @@ public final class Player implements PlaybackListener, Listener {
         final String url = currentItem.getUrl();
         final long now = System.currentTimeMillis();
         if (url.equals(lastRecoveredUrl) && now - lastRecoveredAt < 60_000) {
-            return false; // already retried this video just now, a real error
+            if (recoverAttempts >= 2) {
+                return false; // fresh URLs and a fresh token both refused: a real error
+            }
+            recoverAttempts++;
+            // fresh URLs were refused too: the anti-bot token is likely stale
+            org.schabi.newpipe.util.potoken.PoTokenProviderImpl.invalidate();
+        } else {
+            recoverAttempts = 1;
         }
+        Log.i(TAG, "HTTP 403: reloading stream, attempt " + recoverAttempts);
         lastRecoveredUrl = url;
         lastRecoveredAt = now;
         org.schabi.newpipe.util.InfoCache.getInstance().removeInfo(currentItem.getServiceId(),
