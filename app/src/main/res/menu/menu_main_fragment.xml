@@ -33,6 +33,13 @@
         tools:ignore="HardcodedText" />
 
     <item
+        android:id="@+id/action_r_not_bot"
+        android:orderInCategory="5"
+        android:title="Xác nhận không phải bot"
+        app:showAsAction="never"
+        tools:ignore="HardcodedText" />
+
+    <item
         android:id="@+id/action_r_report"
         android:orderInCategory="99"
         android:title="@string/r_report"

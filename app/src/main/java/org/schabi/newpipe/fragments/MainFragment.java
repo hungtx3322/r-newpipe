@@ -186,6 +186,30 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
             return true;
         }
+        if (item.getItemId() == R.id.action_r_not_bot) {
+            // NewPipe's captcha page: a real YouTube page in a WebView, its cookies are then
+            // sent with every YouTube request, so the app looks like that browser session
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                    .setTitle("Xác nhận không phải bot")
+                    .setMessage("Khi YouTube báo \"Sign in to confirm you're not a bot\":\n\n"
+                            + "1. Bấm \"Mở YouTube\". Trang YouTube thật sẽ mở trong app.\n"
+                            + "2. Chờ trang tải xong. Nếu có bảng cookie thì bấm Chấp nhận. Nếu "
+                            + "có ô \"Tôi không phải là người máy\" thì làm theo.\n"
+                            + "3. Bấm mở một video bất kỳ, để chạy khoảng 10 giây.\n"
+                            + "4. Bấm dấu ✓ ở góc trên bên phải để lưu.\n\n"
+                            + "Không cần đăng nhập. Nếu vẫn bị chặn thì YouTube đang chặn theo "
+                            + "mạng, cần đợi hoặc đổi mạng (ví dụ phát 4G từ điện thoại).")
+                    .setPositiveButton("Mở YouTube", (d, w) -> {
+                        final android.content.Intent i = new android.content.Intent(
+                                requireContext(), org.schabi.newpipe.error.ReCaptchaActivity.class);
+                        i.putExtra(org.schabi.newpipe.error.ReCaptchaActivity.RECAPTCHA_URL_EXTRA,
+                                "https://m.youtube.com/");
+                        startActivity(i);
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return true;
+        }
         if (item.getItemId() == R.id.action_r_gemini) {
             showGeminiSettings();
             return true;
