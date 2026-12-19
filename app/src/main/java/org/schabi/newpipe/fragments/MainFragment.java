@@ -186,6 +186,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
             return true;
         }
+        if (item.getItemId() == R.id.action_r_gemini) {
+            showGeminiSettings();
+            return true;
+        }
         if (item.getItemId() == R.id.action_r_translate) {
             final boolean on = !item.isChecked();
             item.setChecked(on);
@@ -405,5 +409,67 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         public boolean sameTabs(final List<Tab> tabsToCompare) {
             return internalTabsList.equals(tabsToCompare);
         }
+    }
+
+    /** The user's own free AI Studio key; without it Google Translate / ML Kit are used. */
+    private void showGeminiSettings() {
+        final android.content.Context ctx = requireContext();
+        final android.content.SharedPreferences prefs =
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(ctx);
+        final float d = ctx.getResources().getDisplayMetrics().density;
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), 0);
+        final android.widget.TextView help = new android.widget.TextView(ctx);
+        help.setText("Dán khóa API Gemini (miễn phí) để dịch phụ đề, tiêu đề, bình luận hay "
+                + "hơn. Lấy khóa: đăng nhập Google ở aistudio.google.com/apikey → Create API "
+                + "key. Hết lượt miễn phí thì app tự dùng Google Dịch.");
+        final android.widget.EditText key = new android.widget.EditText(ctx);
+        key.setHint("Khóa API (AIza...)");
+        key.setSingleLine(true);
+        key.setText(prefs.getString(org.schabi.newpipe.util.RGemini.K_KEY, ""));
+        final android.widget.EditText model = new android.widget.EditText(ctx);
+        model.setHint("Mô hình");
+        model.setSingleLine(true);
+        model.setText(prefs.getString(org.schabi.newpipe.util.RGemini.K_MODEL,
+                org.schabi.newpipe.util.RGemini.DEFAULT_MODEL));
+        box.addView(help);
+        box.addView(key);
+        box.addView(model);
+        new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                .setTitle("Dịch bằng AI (Gemini)")
+                .setView(box)
+                .setPositiveButton("Lưu và thử", (dlg, w) -> {
+                    prefs.edit()
+                            .putString(org.schabi.newpipe.util.RGemini.K_KEY,
+                                    key.getText().toString().trim())
+                            .putString(org.schabi.newpipe.util.RGemini.K_MODEL,
+                                    model.getText().toString().trim())
+                            .apply();
+                    if (key.getText().toString().trim().isEmpty()) {
+                        android.widget.Toast.makeText(ctx, "Đã tắt dịch bằng AI",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    final android.content.Context app = ctx.getApplicationContext();
+                    new Thread(() -> {
+                        String msg;
+                        try {
+                            msg = "Gemini hoạt động: \"Hello, how are you?\" → \""
+                                    + org.schabi.newpipe.util.RGemini.test(app) + "\"";
+                        } catch (final Exception e) {
+                            msg = "Gemini lỗi: " + e.getMessage();
+                        }
+                        final String text = msg;
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                                android.widget.Toast.makeText(app, text,
+                                        android.widget.Toast.LENGTH_LONG).show());
+                    }).start();
+                })
+                .setNeutralButton("Lấy khóa", (dlg, w) -> startActivity(new android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://aistudio.google.com/apikey"))))
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 }

@@ -63,10 +63,11 @@ final class ViSubtitleLoader {
     }
 
     @NonNull
-    static Track load(@NonNull final SubtitlesStream stream) throws Exception {
+    static Track load(@NonNull final SubtitlesStream stream, final boolean useYoutubeTranslation)
+            throws Exception {
         final String base = stream.getContent().replaceAll("&fmt=[^&]*", "");
         final String lang = stream.getLanguageTag() == null ? "" : stream.getLanguageTag();
-        if (!lang.startsWith("vi")) {
+        if (useYoutubeTranslation && !lang.startsWith("vi")) {
             // YouTube's own machine translation: any source language, nothing to run on device
             try {
                 final String yt = DownloaderImpl.getInstance()

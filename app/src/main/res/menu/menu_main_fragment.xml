@@ -26,6 +26,13 @@
         tools:ignore="HardcodedText" />
 
     <item
+        android:id="@+id/action_r_gemini"
+        android:orderInCategory="4"
+        android:title="Dịch bằng AI (Gemini)"
+        app:showAsAction="never"
+        tools:ignore="HardcodedText" />
+
+    <item
         android:id="@+id/action_r_report"
         android:orderInCategory="99"
         android:title="@string/r_report"

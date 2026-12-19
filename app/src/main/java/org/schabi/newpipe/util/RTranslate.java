@@ -47,11 +47,17 @@ public final class RTranslate {
     private static final Map<String, List<Consumer<String>>> PENDING = new HashMap<>();
     private static final ExecutorService POOL = Executors.newFixedThreadPool(2);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** texts waiting to go to Gemini together in one request (free tier: few requests/min) */
+    private static final List<String> BATCH = new ArrayList<>();
+    private static final int BATCH_MAX = 30;
+    private static Context app;
+    private static final Runnable FLUSH = RTranslate::flushBatch;
 
     private RTranslate() {
     }
 
     public static boolean enabled(@NonNull final Context context) {
+        app = context.getApplicationContext();
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF, true);
     }
 
@@ -120,27 +126,64 @@ public final class RTranslate {
             list.add(onMain);
             PENDING.put(text, list);
         }
+        if (app != null && RGemini.usable(app)) {
+            synchronized (BATCH) {
+                BATCH.add(text);
+                MAIN.removeCallbacks(FLUSH);
+                // wait a moment so a whole screen of titles goes in one request
+                MAIN.postDelayed(FLUSH, BATCH.size() >= BATCH_MAX ? 0 : 600);
+            }
+            return;
+        }
+        POOL.execute(() -> complete(text, fetchOrEmpty(text)));
+    }
+
+    private static void flushBatch() {
+        final List<String> texts;
+        synchronized (BATCH) {
+            texts = new ArrayList<>(BATCH.subList(0, Math.min(BATCH_MAX, BATCH.size())));
+            BATCH.subList(0, texts.size()).clear();
+            if (!BATCH.isEmpty()) {
+                MAIN.postDelayed(FLUSH, 600);
+            }
+        }
+        if (texts.isEmpty()) {
+            return;
+        }
         POOL.execute(() -> {
-            String vi = "";
+            List<String> vi = null;
             try {
-                vi = fetch(text);
-            } catch (final Exception ignored) {
-                // offline or rate limited: just show the original
+                vi = RGemini.translateTexts(app, texts);
+            } catch (final Exception e) {
+                android.util.Log.w("RTranslate", "Gemini failed, using Google Translate", e);
             }
-            CACHE.put(text, vi);
-            final String result = vi;
-            final List<Consumer<String>> list;
-            synchronized (PENDING) {
-                list = PENDING.remove(text);
-            }
-            if (list != null) {
-                MAIN.post(() -> {
-                    for (final Consumer<String> c : list) {
-                        c.accept(result);
-                    }
-                });
+            for (int i = 0; i < texts.size(); i++) {
+                complete(texts.get(i), vi != null ? vi.get(i) : fetchOrEmpty(texts.get(i)));
             }
         });
+    }
+
+    private static String fetchOrEmpty(final String text) {
+        try {
+            return fetch(text);
+        } catch (final Exception ignored) {
+            return ""; // offline or rate limited: just show the original
+        }
+    }
+
+    private static void complete(final String text, final String vi) {
+        CACHE.put(text, vi);
+        final List<Consumer<String>> list;
+        synchronized (PENDING) {
+            list = PENDING.remove(text);
+        }
+        if (list != null) {
+            MAIN.post(() -> {
+                for (final Consumer<String> c : list) {
+                    c.accept(vi);
+                }
+            });
+        }
     }
 
     private static String fetch(final String text) throws Exception {

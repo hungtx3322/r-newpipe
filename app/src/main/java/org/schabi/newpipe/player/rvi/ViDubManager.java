@@ -221,7 +221,8 @@ public final class ViDubManager {
                 toast("Video này không có phụ đề để dịch");
                 return;
             }
-            final ViSubtitleLoader.Track track = ViSubtitleLoader.load(stream);
+            final boolean gemini = org.schabi.newpipe.util.RGemini.usable(context);
+            final ViSubtitleLoader.Track track = ViSubtitleLoader.load(stream, !gemini);
             Log.i(TAG, "segments=" + track.segments.size());
             if (track.segments.isEmpty()) {
                 toast("Không đọc được phụ đề của video này");
@@ -241,6 +242,13 @@ public final class ViDubManager {
             }
             showSourceWhileWaiting = track.language == null || track.language.startsWith("en");
             segments = track.segments; // shows source text until translated
+            if (gemini && translateWithGemini(track.segments, id, info.getName())) {
+                Log.i(TAG, "translated by Gemini");
+                if (id.equals(videoId)) {
+                    ViCache.write(context, id, track.segments);
+                }
+                return;
+            }
             if (!translator.prepare(track.language)) {
                 toast("Không dịch được ngôn ngữ này");
                 return;
@@ -257,6 +265,47 @@ public final class ViDubManager {
             Log.w(TAG, "Vietnamese subtitles failed", e);
             toast("Không tải được phụ đề tiếng Việt");
         }
+    }
+
+    /**
+     * Gemini gets whole blocks of lines so it sees the context; the block being watched goes
+     * first. Returns false on any failure, the remaining lines then go to ML Kit.
+     */
+    private boolean translateWithGemini(final List<ViSegment> list, final String id,
+                                        final String title) {
+        final int block = 60;
+        final List<Integer> starts = new java.util.ArrayList<>();
+        int current = 0;
+        for (int i = 0; i < list.size(); i += block) {
+            starts.add(i);
+            if (list.get(i).startMs <= lastPositionMs) {
+                current = starts.size() - 1;
+            }
+        }
+        java.util.Collections.rotate(starts, -current);
+        for (final int from : starts) {
+            if (!id.equals(videoId) || Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            final List<ViSegment> part = list.subList(from, Math.min(list.size(), from + block));
+            final List<String> src = new java.util.ArrayList<>();
+            for (final ViSegment s : part) {
+                src.add(s.source);
+            }
+            try {
+                final List<String> vi = org.schabi.newpipe.util.RGemini
+                        .translateSubtitles(context, src, title);
+                for (int i = 0; i < part.size(); i++) {
+                    if (!vi.get(i).isEmpty()) {
+                        part.get(i).vi = vi.get(i);
+                    }
+                }
+            } catch (final Exception e) {
+                Log.w(TAG, "Gemini failed, using on-device translation", e);
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Translates what is about to be heard first, then the rest. */
@@ -419,6 +468,9 @@ public final class ViDubManager {
 
                 @Override
                 public void onDone(final String utteranceId) {
+                    if (utteranceId.startsWith("f")) {
+                        main.post(() -> onBoostFileReady(utteranceId));
+                    }
                 }
 
                 @Override
@@ -448,7 +500,12 @@ public final class ViDubManager {
         final float rate = base * Math.min(1.3f, Math.max(1f, needed / available));
         tts.setSpeechRate(rate);
         final Bundle params = new Bundle();
-        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.getFloat(K_VOICE_VOL, 1f));
+        final float voiceVolume = prefs.getFloat(K_VOICE_VOL, 1f);
+        if (voiceVolume > 1f) {
+            speakBoosted(seg.vi, params, idx);
+            return;
+        }
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume);
         // let the current line finish like a voice-over; cut it only if one is already waiting
         final int queueMode = tts.isSpeaking() && !lineQueued
                 ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
@@ -461,6 +518,106 @@ public final class ViDubManager {
             tts.stop();
         }
         lineQueued = false;
+        stopBoost();
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Louder than 100%: Android caps TTS volume, so the line is rendered to a file and played
+    // through our own MediaPlayer with a LoudnessEnhancer
+    // ---------------------------------------------------------------------------------------
+
+    @Nullable
+    private android.media.MediaPlayer boostPlayer;
+    @Nullable
+    private android.media.audiofx.LoudnessEnhancer boostFx;
+    @Nullable
+    private java.io.File boostQueued;
+    private String boostWanted = "";
+
+    private java.io.File boostFile(final String utteranceId) {
+        final java.io.File dir = new java.io.File(context.getCacheDir(), "r_vi_tts");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return new java.io.File(dir, utteranceId + ".wav");
+    }
+
+    private void speakBoosted(final String text, final Bundle params, final int idx) {
+        final String id = "f" + idx;
+        boostWanted = id;
+        tts.synthesizeToFile(text, params, boostFile(id), id);
+    }
+
+    private void onBoostFileReady(final String utteranceId) {
+        if (!utteranceId.equals(boostWanted)) {
+            //noinspection ResultOfMethodCallIgnored
+            boostFile(utteranceId).delete(); // a newer line replaced it
+            return;
+        }
+        final java.io.File file = boostFile(utteranceId);
+        if (boostPlayer != null && boostPlayer.isPlaying()) {
+            if (boostQueued == null) {
+                boostQueued = file; // let the current line finish
+                return;
+            }
+            stopBoost(); // already one waiting: we are behind, jump to the newest line
+        }
+        playBoost(file);
+    }
+
+    private void playBoost(final java.io.File file) {
+        releaseBoostPlayer();
+        try {
+            final android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setDataSource(file.getAbsolutePath());
+            mp.prepare();
+            final float vol = prefs.getFloat(K_VOICE_VOL, 1f);
+            try {
+                boostFx = new android.media.audiofx.LoudnessEnhancer(mp.getAudioSessionId());
+                // gain in millibels: 200% amplitude = +6 dB = 602 mB
+                boostFx.setTargetGain((int) Math.round(2000 * Math.log10(vol)));
+                boostFx.setEnabled(true);
+            } catch (final RuntimeException e) {
+                boostFx = null; // effect unavailable on this device: play at 100%
+            }
+            mp.setOnCompletionListener(done -> {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+                final java.io.File next = boostQueued;
+                boostQueued = null;
+                if (next != null) {
+                    playBoost(next);
+                } else {
+                    releaseBoostPlayer();
+                }
+            });
+            boostPlayer = mp;
+            mp.start();
+        } catch (final Exception e) {
+            Log.w(TAG, "boosted voice failed", e);
+            releaseBoostPlayer();
+        }
+    }
+
+    private void stopBoost() {
+        boostWanted = "";
+        boostQueued = null;
+        releaseBoostPlayer();
+    }
+
+    private void releaseBoostPlayer() {
+        if (boostFx != null) {
+            boostFx.release();
+            boostFx = null;
+        }
+        if (boostPlayer != null) {
+            try {
+                boostPlayer.stop();
+            } catch (final IllegalStateException ignored) {
+                // not started yet
+            }
+            boostPlayer.release();
+            boostPlayer = null;
+        }
     }
 
     private void lowerFilmVolume() {
@@ -565,24 +722,24 @@ public final class ViDubManager {
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         final int pad = (int) (20 * density);
         box.setPadding(pad, pad / 2, pad, 0);
-        addSlider(box, "Tiếng phim", K_BG, 0.8f, v -> {
+        addSlider(box, "Tiếng phim", K_BG, 0.8f, 100, v -> {
             final ExoPlayer exo = player.getExoPlayer();
             if (exo != null && mode == MODE_DUB) {
                 exo.setVolume(v);
                 bgLowered = true;
             }
         });
-        addSlider(box, "Giọng đọc", K_VOICE_VOL, 1f, v -> { });
+        addSlider(box, "Giọng đọc", K_VOICE_VOL, 1f, 200, v -> { });
         dialog(ui).setTitle("Âm lượng").setView(box).setPositiveButton("Xong", null).show();
     }
 
     private void addSlider(final android.widget.LinearLayout box, final String name,
-                           final String key, final float def,
+                           final String key, final float def, final int max,
                            final java.util.function.Consumer<Float> onChange) {
         final Context c = box.getContext();
         final TextView label = new TextView(c);
         final android.widget.SeekBar bar = new android.widget.SeekBar(c);
-        bar.setMax(100);
+        bar.setMax(max);
         final int start = Math.round(prefs.getFloat(key, def) * 100);
         bar.setProgress(start);
         label.setText(name + ": " + start + "%");
@@ -685,6 +842,7 @@ public final class ViDubManager {
         worker.shutdownNow();
         translator.close();
         restoreFilmVolume();
+        stopBoost();
         if (tts != null) {
             tts.shutdown();
             tts = null;
