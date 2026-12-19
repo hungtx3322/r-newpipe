@@ -926,6 +926,15 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         throw new ContentNotAvailableException("Got error " + status + ": \"" + reason + "\"");
     }
 
+    private boolean isPlayable(final JsonObject response) {
+        try {
+            checkPlayabilityStatus(response.getObject(PLAYABILITY_STATUS));
+            return true;
+        } catch (final ParsingException e) {
+            return false;
+        }
+    }
+
     private void fetchVisionOsClient(@Nonnull final Localization localization,
                                      @Nonnull final ContentCountry contentCountry,
                                      @Nonnull final String videoId) throws IOException,
@@ -935,19 +944,22 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         playerResponse = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
                 localization, videoId, visionOsCpn);
 
-        // R-NewPipe: on "not a bot", try a new visitor once, then the Android VR client
+        // R-NewPipe: visionOS sometimes refuses a video (bot check, wrong country) that other
+        // clients play; try a new visitor, then the Android VR client, and keep the first error
+        // only if every client refuses
         try {
             checkPlayabilityStatus(playerResponse.getObject(PLAYABILITY_STATUS));
-        } catch (final SignInConfirmNotBotException first) {
-            playerResponse = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
+        } catch (final SignInConfirmNotBotException | GeographicRestrictionException first) {
+            JsonObject retry = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
                     localization, videoId, visionOsCpn, true);
-            try {
-                checkPlayabilityStatus(playerResponse.getObject(PLAYABILITY_STATUS));
-            } catch (final SignInConfirmNotBotException second) {
-                playerResponse = YoutubeStreamHelper.getAndroidVrPlayerResponse(contentCountry,
+            if (!isPlayable(retry)) {
+                retry = YoutubeStreamHelper.getAndroidVrPlayerResponse(contentCountry,
                         localization, videoId, visionOsCpn);
-                checkPlayabilityStatus(playerResponse.getObject(PLAYABILITY_STATUS));
+                if (!isPlayable(retry)) {
+                    throw first;
+                }
             }
+            playerResponse = retry;
         }
         if (isPlayerResponseNotValid(playerResponse, videoId)) {
             throw new ExtractionException("VISIONOS player response is not valid");
