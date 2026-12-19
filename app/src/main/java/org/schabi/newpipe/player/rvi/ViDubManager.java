@@ -61,7 +61,6 @@ public final class ViDubManager {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ViTranslator translator = new ViTranslator();
     /** Source text is only shown while waiting when it is English (readable for the user). */
-    private volatile boolean showSourceWhileWaiting = true;
 
     @Nullable
     private SubtitleView subtitleView;
@@ -248,7 +247,6 @@ public final class ViDubManager {
                 ViCache.write(context, id, track.segments);
                 return;
             }
-            showSourceWhileWaiting = track.language == null || track.language.startsWith("en");
             segments = track.segments; // shows source text until translated
             if (gemini && translateWithGemini(track.segments, id, info.getName())) {
                 Log.i(TAG, "translated by Gemini");
@@ -288,20 +286,30 @@ public final class ViDubManager {
         final int block = 80;
         String notes = "";
         String previous = "";
-        final List<Integer> starts = new java.util.ArrayList<>();
-        int current = 0;
-        for (int i = 0; i < list.size(); i += block) {
-            starts.add(i);
-            if (list.get(i).startMs <= lastPositionMs) {
-                current = starts.size() - 1;
-            }
+        // a short first request so the lines being watched come back quickly, then big
+        // blocks in order (Gemini sees the story flow), then the part before the position
+        int p = 0;
+        while (p < list.size() && list.get(p).endMs < lastPositionMs) {
+            p++;
         }
-        java.util.Collections.rotate(starts, -current);
-        for (final int from : starts) {
+        final List<int[]> ranges = new java.util.ArrayList<>();
+        final int firstEnd = Math.min(list.size(), p + 20);
+        if (p < firstEnd) {
+            ranges.add(new int[]{p, firstEnd});
+        }
+        for (int i = firstEnd; i < list.size(); i += block) {
+            ranges.add(new int[]{i, Math.min(list.size(), i + block)});
+        }
+        for (int i = 0; i < p; i += block) {
+            ranges.add(new int[]{i, Math.min(p, i + block)});
+        }
+        for (final int[] range : ranges) {
+            final int from = range[0];
             if (!id.equals(videoId) || Thread.currentThread().isInterrupted()) {
                 return false;
             }
-            final List<ViSegment> part = list.subList(from, Math.min(list.size(), from + block));
+            final List<ViSegment> part = list.subList(from, range[1]);
+            final long t0 = System.currentTimeMillis();
             final List<String> src = new java.util.ArrayList<>();
             for (final ViSegment s : part) {
                 src.add(s.source);
@@ -318,7 +326,8 @@ public final class ViDubManager {
                 if (!r.notes.isEmpty()) {
                     notes = r.notes;
                 }
-                Log.i(TAG, "Gemini block " + from + " notes: " + notes);
+                Log.i(TAG, "Gemini lines " + from + "-" + range[1] + " in "
+                        + (System.currentTimeMillis() - t0) + " ms, notes: " + notes);
                 final StringBuilder tail = new StringBuilder();
                 for (int i = Math.max(0, part.size() - 6); i < part.size(); i++) {
                     tail.append(part.get(i).source).append(" => ")
@@ -395,8 +404,9 @@ public final class ViDubManager {
         final List<ViSegment> list = segments;
         final int idx = find(list, pos);
         final ViSegment seg = idx >= 0 ? list.get(idx) : null;
-        final String text = seg == null ? null : seg.vi != null ? seg.vi
-                : showSourceWhileWaiting ? seg.source : null;
+        // an untranslated line says so instead of showing the source, which looked like
+        // the app was translating into English
+        final String text = seg == null ? null : seg.vi != null ? seg.vi : "(đang dịch…)";
 
         if (idx != shownIndex) {
             showCue(text);

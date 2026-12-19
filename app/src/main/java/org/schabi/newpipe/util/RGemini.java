@@ -31,8 +31,11 @@ public final class RGemini {
 
     /** after a quota error the free tier is left alone for a minute */
     private static volatile long blockedUntil = 0;
-    /** set when the model refuses thinkingConfig, so later calls skip it */
-    private static volatile boolean noThinkingConfig = false;
+    /**
+     * How thinking is switched off: 0 thinkingLevel "minimal" (Gemini 3), 1 thinkingBudget 0
+     * (Gemini 2.5), 2 nothing. Moves on when the model refuses one.
+     */
+    private static volatile int thinkMode = 0;
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
@@ -166,7 +169,7 @@ public final class RGemini {
         return translateTexts(context, Collections.singletonList("Hello, how are you?")).get(0);
     }
 
-    private static String body(final String prompt, final boolean noThinking) {
+    private static String body(final String prompt, final int mode) {
         final com.grack.nanojson.JsonStringWriter w = JsonWriter.string()
                 .object()
                     .array("contents")
@@ -179,8 +182,10 @@ public final class RGemini {
                     .object("generationConfig")
                         .value("responseMimeType", "application/json")
                         .value("temperature", 0.3);
-        if (noThinking) {
-            // translation needs no reasoning; thinking made replies take over 30 s
+        // translation needs no reasoning; thinking made replies take 30-50 s
+        if (mode == 0) {
+            w.object("thinkingConfig").value("thinkingLevel", "minimal").end();
+        } else if (mode == 1) {
             w.object("thinkingConfig").value("thinkingBudget", 0).end();
         }
         return w.end().end().done();
@@ -229,10 +234,10 @@ public final class RGemini {
                 .getString(K_MODEL, DEFAULT_MODEL).trim();
         final String url = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + (model.isEmpty() ? DEFAULT_MODEL : model) + ":generateContent";
-        String[] res = post(url, key(context), body(prompt, !noThinkingConfig));
-        if (res[0].equals("400") && !noThinkingConfig && res[1].contains("hinking")) {
-            noThinkingConfig = true;
-            res = post(url, key(context), body(prompt, false));
+        String[] res = post(url, key(context), body(prompt, thinkMode));
+        while (res[0].equals("400") && thinkMode < 2 && res[1].contains("hinking")) {
+            thinkMode++;
+            res = post(url, key(context), body(prompt, thinkMode));
         }
         final int code = Integer.parseInt(res[0]);
         if (code == 429 || code == 503) {
