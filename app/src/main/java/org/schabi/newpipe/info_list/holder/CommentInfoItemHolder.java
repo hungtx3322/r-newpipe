@@ -133,7 +133,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         textEllipsizer.ellipsize();
         org.schabi.newpipe.util.RTranslate.into(translationView, item.getCommentText() == null
                 ? null
-                : androidx.core.text.HtmlCompat.fromHtml(item.getCommentText().getContent(),
+                : androidx.core.text.HtmlCompat.fromHtml(item.getCommentText().content(),
                         androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim());
 
         //noinspection ClickableViewAccessibility
