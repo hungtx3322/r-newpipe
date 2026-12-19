@@ -165,7 +165,9 @@ public final class RGemini {
                 .append("Bạn là biên dịch viên thuyết minh phim chuyên nghiệp. Dịch từng dòng "
                         + "phụ đề trong mảng \"src\" sang tiếng Việt tự nhiên như lời thuyết minh "
                         + "trên TV: câu gọn, dễ đọc thành tiếng, giữ giọng điệu (đùa, mỉa mai, "
-                        + "giận, nghiêm túc).\n\n")
+                        + "giận, nghiêm túc). Không viết ký hiệu (>>, <, >, ♪, *, #, [ ], ngoặc "
+                        + "chú thích âm thanh): chỉ lời nói, vì câu sẽ được đọc thành tiếng. Dòng "
+                        + "chỉ có tiếng động/nhạc thì trả về chuỗi rỗng.\n\n")
                 .append(ADDRESS_RULES)
                 .append("Tên video: \"").append(videoTitle).append("\".\n");
         if (description != null && !description.isEmpty()) {

@@ -10,6 +10,6 @@ public final class ViSegment {
     public ViSegment(final long startMs, final long endMs, final String source) {
         this.startMs = startMs;
         this.endMs = endMs;
-        this.source = source;
+        this.source = ViText.clean(source);
     }
 }

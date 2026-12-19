@@ -482,20 +482,31 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                 out.append("cannot read log: ").append(e);
             }
             final String text = out.toString();
+            // GitHub's "new issue" link only takes ~6 KB: put the newest lines in it, the full
+            // log goes to the clipboard so it can be pasted into the issue too
+            final String[] all = text.split("\n");
+            final StringBuilder tail = new StringBuilder();
+            for (int i = all.length - 1; i > 0; i--) {
+                if (android.net.Uri.encode(tail.toString()).length()
+                        + android.net.Uri.encode(all[i]).length() > 5500) {
+                    break;
+                }
+                tail.insert(0, all[i] + "\n");
+            }
+            final String body = all[0] + "\n(Log đầy đủ đã được sao chép: bấm giữ vào đây rồi "
+                    + "Dán nếu cần)\n\n```\n" + tail + "```\n";
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 final android.content.ClipboardManager cm = (android.content.ClipboardManager)
                         ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("log", text));
                 }
-                final android.content.Intent send = new android.content.Intent(
-                        android.content.Intent.ACTION_SEND)
-                        .setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "R-NewPipe log")
-                        .putExtra(android.content.Intent.EXTRA_TEXT, text);
-                android.widget.Toast.makeText(ctx, "Đã sao chép log. Chọn Zalo hoặc Gmail để "
-                        + "gửi cho chính bạn", android.widget.Toast.LENGTH_LONG).show();
-                startActivity(android.content.Intent.createChooser(send, "Gửi log"));
+                android.widget.Toast.makeText(ctx, "Trang GitHub sẽ mở, bấm \"Create\" / "
+                        + "\"Submit new issue\" để gửi", android.widget.Toast.LENGTH_LONG).show();
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(org.schabi.newpipe.error.ErrorActivity
+                                .newIssueUrl("Log " + org.schabi.newpipe.BuildConfig
+                                        .VERSION_NAME, body))));
             });
         }).start();
     }

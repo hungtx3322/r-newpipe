@@ -449,7 +449,8 @@ public final class ViDubManager {
         final ViSegment seg = idx >= 0 ? list.get(idx) : null;
         // an untranslated line says so instead of showing the source, which looked like
         // the app was translating into English
-        final String text = seg == null ? null : seg.vi != null ? seg.vi : "(đang dịch…)";
+        final String text = seg == null ? null
+                : seg.vi != null ? ViText.clean(seg.vi) : "(đang dịch…)";
 
         if (idx != shownIndex) {
             showCue(text);
@@ -457,7 +458,7 @@ public final class ViDubManager {
             shownTranslated = seg == null || seg.vi != null;
         } else if (seg != null && !shownTranslated && seg.vi != null) {
             // translation arrived while this line was on screen
-            showCue(seg.vi);
+            showCue(ViText.clean(seg.vi));
             shownTranslated = true;
         }
 
@@ -570,17 +571,21 @@ public final class ViDubManager {
         if (!ttsReady) {
             return;
         }
+        final String say = ViText.forSpeech(seg.vi);
+        if (say.isEmpty()) {
+            return; // only a sound cue or symbols
+        }
         final float base = prefs.getFloat(K_RATE, 1.1f);
         final long nextStart = idx + 1 < list.size() ? list.get(idx + 1).startMs : seg.endMs;
         final float available = Math.max(0.8f, (nextStart - seg.startMs) / 1000f);
-        final float needed = seg.vi.length() / (CHARS_PER_SEC * base);
+        final float needed = say.length() / (CHARS_PER_SEC * base);
         // only a mild speed-up for long lines: big jumps in pace sound unnatural
         final float rate = base * Math.min(1.3f, Math.max(1f, needed / available));
         tts.setSpeechRate(rate);
         final Bundle params = new Bundle();
         final float voiceVolume = prefs.getFloat(K_VOICE_VOL, 1f);
         if (voiceVolume > 1f) {
-            speakBoosted(seg.vi, params, idx);
+            speakBoosted(say, params, idx);
             return;
         }
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume);
@@ -588,7 +593,7 @@ public final class ViDubManager {
         final int queueMode = tts.isSpeaking() && !lineQueued
                 ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
         lineQueued = queueMode == TextToSpeech.QUEUE_ADD;
-        tts.speak(seg.vi, queueMode, params, "s" + idx);
+        tts.speak(say, queueMode, params, "s" + idx);
     }
 
     private void stopSpeech() {
