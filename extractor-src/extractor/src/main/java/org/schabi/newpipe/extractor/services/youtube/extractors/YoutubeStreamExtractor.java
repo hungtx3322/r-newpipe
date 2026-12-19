@@ -958,8 +958,18 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             ExtractionException {
         visionOsCpn = generateContentPlaybackNonce();
 
-        playerResponse = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
-                localization, videoId, visionOsCpn);
+        playerResponse = null;
+        if (YoutubeStreamHelper.prefersAndroidVr(videoId)) {
+            final JsonObject vr = YoutubeStreamHelper.getAndroidVrPlayerResponse(contentCountry,
+                    localization, videoId, visionOsCpn);
+            if (isPlayable("ANDROID_VR first", vr)) {
+                playerResponse = vr;
+            }
+        }
+        if (playerResponse == null) {
+            playerResponse = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
+                    localization, videoId, visionOsCpn);
+        }
 
         // R-NewPipe: visionOS sometimes refuses a video (bot check, wrong country) that other
         // clients play; try a new visitor, then the Android VR client, and keep the first error

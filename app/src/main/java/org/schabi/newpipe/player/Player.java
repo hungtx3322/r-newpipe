@@ -1656,6 +1656,15 @@ public final class Player implements PlaybackListener, Listener {
             recoverAttempts = 1;
         }
         Log.i(TAG, "HTTP 403: reloading stream, attempt " + recoverAttempts);
+        // the refused URLs came from the visionOS client; the Android VR one is often still
+        // accepted (seen behind VPNs), so the reload asks it first
+        try {
+            org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.preferAndroidVr(
+                    org.schabi.newpipe.extractor.services.youtube.linkHandler
+                            .YoutubeStreamLinkHandlerFactory.getInstance().getId(url));
+        } catch (final Exception e) {
+            Log.w(TAG, "No video id for " + url, e);
+        }
         lastRecoveredUrl = url;
         lastRecoveredAt = now;
         org.schabi.newpipe.util.InfoCache.getInstance().removeInfo(currentItem.getServiceId(),

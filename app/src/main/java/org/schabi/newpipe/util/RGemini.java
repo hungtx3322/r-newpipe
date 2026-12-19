@@ -36,7 +36,13 @@ public final class RGemini {
      * How thinking is switched off: 0 thinkingLevel "minimal" (Gemini 3), 1 thinkingBudget 0
      * (Gemini 2.5), 2 nothing. Moves on when the model refuses one.
      */
-    private static volatile int thinkMode = 0;
+    private static final java.util.Map<String, Integer> THINK_MODES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static int modeFor(final String model) {
+        final Integer m = THINK_MODES.get(model);
+        return m == null ? 0 : m;
+    }
     private static volatile long mainOutUntil = 0;
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
@@ -327,10 +333,16 @@ public final class RGemini {
                 if (wait > 0) {
                     Thread.sleep(wait);
                 }
-                res = post(url, key(context), body(prompt, thinkMode));
-                while (res[0].equals("400") && thinkMode < 2 && res[1].contains("hinking")) {
-                    thinkMode++;
-                    res = post(url, key(context), body(prompt, thinkMode));
+                int mode = modeFor(model);
+                res = post(url, key(context), body(prompt, mode));
+                // models differ in how thinking is switched off, and some answer a setting
+                // they do not know with a bare "invalid argument": step down on any 400
+                while (res[0].equals("400") && mode < 2) {
+                    mode++;
+                    res = post(url, key(context), body(prompt, mode));
+                    if (!res[0].equals("400")) {
+                        THINK_MODES.put(model, mode);
+                    }
                 }
                 if (!res[0].equals("503") && !res[0].equals("429")) {
                     break outer;

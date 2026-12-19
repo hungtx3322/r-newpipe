@@ -74,6 +74,21 @@ public final class YoutubeStreamHelper {
      * R-NewPipe: one anonymous visitor is kept for a while, like a real device does. Asking for
      * a brand new visitor before every video looks like a bot to YouTube.
      */
+    /**
+     * R-NewPipe: videos whose visionOS stream URLs were refused (HTTP 403, e.g. behind a VPN);
+     * their next load asks the Android VR client first.
+     */
+    private static final java.util.Set<String> PREFER_ANDROID_VR =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    public static void preferAndroidVr(@Nonnull final String videoId) {
+        PREFER_ANDROID_VR.add(videoId);
+    }
+
+    public static boolean prefersAndroidVr(@Nonnull final String videoId) {
+        return PREFER_ANDROID_VR.contains(videoId);
+    }
+
     private static final long VISITOR_TTL_MS = 6 * 60 * 60 * 1000L;
     private static final Map<String, String> VISITORS = new java.util.HashMap<>();
     private static final Map<String, Long> VISITOR_TIMES = new java.util.HashMap<>();
