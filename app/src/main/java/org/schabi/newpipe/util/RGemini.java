@@ -28,6 +28,7 @@ public final class RGemini {
     public static final String K_KEY = "r_gemini_key";
     public static final String K_MODEL = "r_gemini_model";
     public static final String DEFAULT_MODEL = "gemini-flash-latest";
+    private static final String FALLBACK_MODEL = "gemini-flash-lite-latest";
 
     /** after a quota error the free tier is left alone for a minute */
     private static volatile long blockedUntil = 0;
@@ -230,14 +231,31 @@ public final class RGemini {
     /** Returns the model's text answer (JSON as asked in the prompt). */
     private static String generate(final Context context, final String prompt)
             throws Exception {
-        final String model = PreferenceManager.getDefaultSharedPreferences(context)
+        final String chosen = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(K_MODEL, DEFAULT_MODEL).trim();
-        final String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                + (model.isEmpty() ? DEFAULT_MODEL : model) + ":generateContent";
-        String[] res = post(url, key(context), body(prompt, thinkMode));
-        while (res[0].equals("400") && thinkMode < 2 && res[1].contains("hinking")) {
-            thinkMode++;
-            res = post(url, key(context), body(prompt, thinkMode));
+        // "high demand" (503) and per-minute limits (429) pass quickly: wait and retry, then
+        // try the lighter model, which has its own capacity and quota
+        final String[] models = {chosen.isEmpty() ? DEFAULT_MODEL : chosen, FALLBACK_MODEL};
+        final long[] waits = {0, 3000, 8000};
+        String[] res = null;
+        outer:
+        for (final String model : models) {
+            final String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + model + ":generateContent";
+            for (final long wait : waits) {
+                if (wait > 0) {
+                    Thread.sleep(wait);
+                }
+                res = post(url, key(context), body(prompt, thinkMode));
+                while (res[0].equals("400") && thinkMode < 2 && res[1].contains("hinking")) {
+                    thinkMode++;
+                    res = post(url, key(context), body(prompt, thinkMode));
+                }
+                if (!res[0].equals("503") && !res[0].equals("429")) {
+                    break outer;
+                }
+                android.util.Log.w("RGemini", model + " busy: HTTP " + res[0]);
+            }
         }
         final int code = Integer.parseInt(res[0]);
         if (code == 429 || code == 503) {

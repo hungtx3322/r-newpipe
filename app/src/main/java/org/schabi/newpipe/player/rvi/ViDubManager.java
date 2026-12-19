@@ -282,7 +282,7 @@ public final class ViDubManager {
      * first. Returns false on any failure, the remaining lines then go to ML Kit.
      */
     private boolean translateWithGemini(final List<ViSegment> list, final String id,
-                                        final String title) {
+                                        final String title) throws InterruptedException {
         final int block = 80;
         String notes = "";
         String previous = "";
@@ -303,7 +303,9 @@ public final class ViDubManager {
         for (int i = 0; i < p; i += block) {
             ranges.add(new int[]{i, Math.min(p, i + block)});
         }
-        for (final int[] range : ranges) {
+        int failures = 0;
+        for (int b = 0; b < ranges.size(); b++) {
+            final int[] range = ranges.get(b);
             final int from = range[0];
             if (!id.equals(videoId) || Thread.currentThread().isInterrupted()) {
                 return false;
@@ -334,9 +336,25 @@ public final class ViDubManager {
                             .append(r.lines.get(i)).append('\n');
                 }
                 previous = tail.toString();
+            } catch (final InterruptedException e) {
+                throw e;
             } catch (final Exception e) {
-                Log.w(TAG, "Gemini failed, using on-device translation", e);
-                return false;
+                Log.w(TAG, "Gemini failed", e);
+                if (org.schabi.newpipe.util.RGemini.googleAllowed(context)) {
+                    return false; // "mix": the rest goes to Google
+                }
+                // "Gemini only": keep trying this block, Gemini is usually back within minutes
+                if (++failures > 20) {
+                    toast("Gemini vẫn lỗi, tạm dừng dịch. Chọn \"Kết hợp\" để dùng Google khi "
+                            + "Gemini lỗi");
+                    return false;
+                }
+                if (failures == 1) {
+                    toast("Gemini đang quá tải, app sẽ tự thử lại…");
+                }
+                Thread.sleep(20_000);
+                b--;
+                continue;
             }
         }
         return true;
