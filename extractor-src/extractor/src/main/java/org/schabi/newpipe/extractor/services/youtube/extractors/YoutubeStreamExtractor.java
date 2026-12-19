@@ -98,6 +98,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -926,13 +927,29 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         throw new ContentNotAvailableException("Got error " + status + ": \"" + reason + "\"");
     }
 
-    private boolean isPlayable(final JsonObject response) {
+    private static boolean isPlayable(final String client, final JsonObject response) {
         try {
             checkPlayabilityStatus(response.getObject(PLAYABILITY_STATUS));
             return true;
         } catch (final ParsingException e) {
+            logRefusal(client, response);
             return false;
         }
+    }
+
+    /** R-NewPipe: shows up in the app's "send log" as a System.err line with "RNet". */
+    private static void logRefusal(final String client, final JsonObject response) {
+        final JsonObject ps = response.getObject(PLAYABILITY_STATUS);
+        String detail = ps.getObject("errorScreen").getObject("playerErrorMessageRenderer")
+                .getObject("subreason").getArray("runs").stream()
+                .filter(JsonObject.class::isInstance).map(JsonObject.class::cast)
+                .map(r -> r.getString("text", "")).collect(Collectors.joining());
+        if (detail.isEmpty()) {
+            detail = ps.getObject("errorScreen").getObject("playerErrorMessageRenderer")
+                    .getObject("subreason").getString("simpleText", "");
+        }
+        System.err.println("RNet refused " + client + ": " + ps.getString("status") + " | "
+                + ps.getString("reason") + " | " + detail);
     }
 
     private void fetchVisionOsClient(@Nonnull final Localization localization,
@@ -950,12 +967,13 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         try {
             checkPlayabilityStatus(playerResponse.getObject(PLAYABILITY_STATUS));
         } catch (final SignInConfirmNotBotException | GeographicRestrictionException first) {
+            logRefusal("VISIONOS", playerResponse);
             JsonObject retry = YoutubeStreamHelper.getVisionOsPlayerResponse(contentCountry,
                     localization, videoId, visionOsCpn, true);
-            if (!isPlayable(retry)) {
+            if (!isPlayable("VISIONOS fresh visitor", retry)) {
                 retry = YoutubeStreamHelper.getAndroidVrPlayerResponse(contentCountry,
                         localization, videoId, visionOsCpn);
-                if (!isPlayable(retry)) {
+                if (!isPlayable("ANDROID_VR", retry)) {
                     throw first;
                 }
             }
