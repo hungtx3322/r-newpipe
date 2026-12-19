@@ -421,9 +421,20 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), 0);
         final android.widget.TextView help = new android.widget.TextView(ctx);
-        help.setText("Dán khóa API Gemini (miễn phí) để dịch phụ đề, tiêu đề, bình luận hay "
-                + "hơn. Lấy khóa: đăng nhập Google ở aistudio.google.com/apikey → Create API "
-                + "key. Hết lượt miễn phí thì app tự dùng Google Dịch.");
+        help.setText("Gemini là AI của Google, dịch hay hơn Google Dịch (hiểu ngữ cảnh, xưng "
+                + "hô). Miễn phí, chỉ cần tài khoản Google. Làm 1 lần là xong:\n\n"
+                + "1. Bấm nút \"Lấy khóa\" ở dưới. Trình duyệt sẽ mở trang Google AI Studio.\n\n"
+                + "2. Đăng nhập tài khoản Google (Gmail) nếu được hỏi. Lần đầu sẽ có bảng "
+                + "điều khoản: tích ô đồng ý rồi bấm \"Continue\" / \"Tiếp tục\".\n\n"
+                + "3. Bấm nút \"Create API key\" (Tạo khóa API). Nếu được hỏi chọn dự án "
+                + "(project), cứ chọn dự án có sẵn hoặc \"Create API key in new project\".\n\n"
+                + "4. Một dãy ký tự dài bắt đầu bằng AIza... hiện ra. Bấm biểu tượng sao chép "
+                + "(hai ô vuông chồng nhau) hoặc chữ \"Copy\" bên cạnh.\n\n"
+                + "5. Quay lại app này, mở lại mục \"Dịch bằng AI (Gemini)\", bấm \"Dán khóa\" "
+                + "rồi bấm \"Lưu và thử\". Hiện chữ \"Gemini hoạt động\" là xong.\n\n"
+                + "Lưu ý: khóa như mật khẩu, đừng gửi cho người khác. Hết lượt miễn phí "
+                + "trong ngày thì app tự dùng Google Dịch, không mất tiền. Muốn tắt thì xóa "
+                + "trắng ô khóa rồi bấm \"Lưu và thử\".\n");
         final android.widget.EditText key = new android.widget.EditText(ctx);
         key.setHint("Khóa API (AIza...)");
         key.setSingleLine(true);
@@ -433,12 +444,30 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         model.setSingleLine(true);
         model.setText(prefs.getString(org.schabi.newpipe.util.RGemini.K_MODEL,
                 org.schabi.newpipe.util.RGemini.DEFAULT_MODEL));
+        final android.widget.Button paste = new android.widget.Button(ctx);
+        paste.setText("Dán khóa");
+        paste.setOnClickListener(v -> {
+            final String clip = org.schabi.newpipe.util.RLinks.clipboardText(ctx);
+            if (clip == null || clip.trim().isEmpty()) {
+                android.widget.Toast.makeText(ctx, "Chưa sao chép khóa nào",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } else {
+                key.setText(clip.trim());
+            }
+        });
         box.addView(help);
         box.addView(key);
+        box.addView(paste);
+        final android.widget.TextView modelLabel = new android.widget.TextView(ctx);
+        modelLabel.setText("Mô hình (không cần sửa):");
+        modelLabel.setPadding(0, (int) (12 * d), 0, 0);
+        box.addView(modelLabel);
         box.addView(model);
+        final android.widget.ScrollView scroll = new android.widget.ScrollView(ctx);
+        scroll.addView(box);
         new androidx.appcompat.app.AlertDialog.Builder(ctx)
                 .setTitle("Dịch bằng AI (Gemini)")
-                .setView(box)
+                .setView(scroll)
                 .setPositiveButton("Lưu và thử", (dlg, w) -> {
                     prefs.edit()
                             .putString(org.schabi.newpipe.util.RGemini.K_KEY,
