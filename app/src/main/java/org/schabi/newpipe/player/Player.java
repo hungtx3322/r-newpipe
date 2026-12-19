@@ -730,7 +730,10 @@ public final class Player implements PlaybackListener, Listener {
         final long duration = simpleExoPlayer.getDuration();
 
         // No checks due to https://github.com/TeamNewPipe/NewPipe/pull/7195#issuecomment-962624380
-        setRecovery(queuePos, MathUtils.clamp(windowPos, 0, duration));
+        // After a load error the duration is often unknown (C.TIME_UNSET, a huge negative
+        // number); clamping to it made the reloaded video start again from 0:00.
+        setRecovery(queuePos, duration > 0 ? MathUtils.clamp(windowPos, 0, duration)
+                : Math.max(0, windowPos));
     }
 
     private void setRecovery(final int queuePos, final long windowPos) {
@@ -1638,13 +1641,17 @@ public final class Player implements PlaybackListener, Listener {
         }
         final String url = currentItem.getUrl();
         final long now = System.currentTimeMillis();
-        if (url.equals(lastRecoveredUrl) && now - lastRecoveredAt < 60_000) {
-            if (recoverAttempts >= 2) {
-                return false; // fresh URLs and a fresh token both refused: a real error
+        // every reload asks YouTube for the video again; too many of them in a row is what
+        // gets an IP flagged as a bot, so one video gets at most 3 reloads in total
+        if (url.equals(lastRecoveredUrl)) {
+            if (recoverAttempts >= 3) {
+                return false;
             }
             recoverAttempts++;
-            // fresh URLs were refused too: the anti-bot token is likely stale
-            org.schabi.newpipe.util.potoken.PoTokenProviderImpl.invalidate();
+            if (now - lastRecoveredAt < 60_000) {
+                // fresh URLs were refused too: the anti-bot token is likely stale
+                org.schabi.newpipe.util.potoken.PoTokenProviderImpl.invalidate();
+            }
         } else {
             recoverAttempts = 1;
         }

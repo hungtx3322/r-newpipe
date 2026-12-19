@@ -26,9 +26,17 @@ object PoTokenProviderImpl : PoTokenProvider {
     private var recreateNext = false
 
     /** R-NewPipe: streams got HTTP 403 even with fresh URLs, so build a new token next time. */
+    @Volatile
+    private var lastInvalidated = 0L
+
     @JvmStatic
     fun invalidate() {
-        recreateNext = true
+        // a new token means a new BotGuard run; doing that often looks like a bot itself
+        val now = System.currentTimeMillis()
+        if (now - lastInvalidated > 10 * 60_000) {
+            lastInvalidated = now
+            recreateNext = true
+        }
     }
 
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {

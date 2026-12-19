@@ -216,8 +216,16 @@ public class DiscoverFragment extends BaseListFragment<List<InfoItem>, List<Info
         showListFooter(true);
     }
 
+    private long lastMoreAt = 0;
+
     @Override
     protected void loadMoreItems() {
+        // scrolling fast must not fire search after search at YouTube
+        final long now = System.currentTimeMillis();
+        if (now - lastMoreAt < 4000) {
+            return;
+        }
+        lastMoreAt = now;
         isLoading.set(true);
         if (worker != null) {
             worker.dispose();

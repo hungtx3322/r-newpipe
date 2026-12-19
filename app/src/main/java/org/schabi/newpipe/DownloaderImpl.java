@@ -176,12 +176,22 @@ public final class DownloaderImpl extends Downloader {
             }
 
             final String latestUrl = response.request().url().toString();
+            logYoutubeCall(httpMethod, response.request().url(), response.code());
             return new Response(
                     response.code(),
                     response.message(),
                     response.headers().toMultimap(),
                     responseBodyToReturn,
                     latestUrl);
+        }
+    }
+
+    /** Counts calls to YouTube's API (not video data) to see what may get the IP flagged. */
+    private static void logYoutubeCall(final String method, final okhttp3.HttpUrl url,
+                                       final int code) {
+        final String host = url.host();
+        if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+            android.util.Log.i("RNet", method + " " + host + url.encodedPath() + " " + code);
         }
     }
 }
