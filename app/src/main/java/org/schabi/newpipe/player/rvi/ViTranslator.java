@@ -25,10 +25,11 @@ final class ViTranslator {
 
     /** @return false if the language cannot be translated on device */
     boolean prepare(@Nullable final String languageTag) throws Exception {
-        String lang = languageTag == null ? null : TranslateLanguage.fromLanguageTag(
-                languageTag.split("-")[0]);
+        final String lang = languageTag == null || languageTag.isEmpty()
+                ? TranslateLanguage.ENGLISH
+                : TranslateLanguage.fromLanguageTag(languageTag.split("-")[0]);
         if (lang == null) {
-            lang = TranslateLanguage.ENGLISH;
+            return false; // ML Kit has no model for this language
         }
         if (translator != null && lang.equals(sourceLang)) {
             return true;

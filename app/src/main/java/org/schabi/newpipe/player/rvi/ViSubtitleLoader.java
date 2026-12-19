@@ -38,8 +38,8 @@ final class ViSubtitleLoader {
     }
 
     /**
-     * Order of preference: Vietnamese (no translation needed), then English (best on-device
-     * translation quality, even auto-generated), then any other language. Within the same
+     * Order of preference: Vietnamese (no translation needed), then English (best translation
+     * quality, even auto-generated), then any other language (YouTube or ML Kit translate it). Within the same
      * language human-made beats auto-generated.
      */
     @Nullable
@@ -65,6 +65,22 @@ final class ViSubtitleLoader {
     @NonNull
     static Track load(@NonNull final SubtitlesStream stream) throws Exception {
         final String base = stream.getContent().replaceAll("&fmt=[^&]*", "");
+        final String lang = stream.getLanguageTag() == null ? "" : stream.getLanguageTag();
+        if (!lang.startsWith("vi")) {
+            // YouTube's own machine translation: any source language, nothing to run on device
+            try {
+                final String yt = DownloaderImpl.getInstance()
+                        .get(base.replaceAll("&tlang=[^&]*", "") + "&tlang=vi&fmt=srv1")
+                        .responseBody();
+                final List<ViSegment> vi = parse(yt);
+                android.util.Log.i("ViDub", "youtube vi lines=" + vi.size());
+                if (!vi.isEmpty()) {
+                    return new Track("vi", merge(vi));
+                }
+            } catch (final Exception e) {
+                android.util.Log.i("ViDub", "youtube translation unavailable: " + e);
+            }
+        }
         final String srv1 = DownloaderImpl.getInstance().get(base + "&fmt=srv1").responseBody();
         List<ViSegment> lines = parse(srv1);
         android.util.Log.i("ViDub", "srv1 bytes=" + srv1.length() + " lines=" + lines.size());
