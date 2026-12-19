@@ -186,6 +186,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
             return true;
         }
+        if (item.getItemId() == R.id.action_r_send_log) {
+            shareOwnLog();
+            return true;
+        }
         if (item.getItemId() == R.id.action_r_not_bot) {
             // NewPipe's captcha page: a real YouTube page in a WebView, its cookies are then
             // sent with every YouTube request, so the app looks like that browser session
@@ -433,6 +437,67 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         public boolean sameTabs(final List<Tab> tabsToCompare) {
             return internalTabsList.equals(tabsToCompare);
         }
+    }
+
+    /**
+     * Without a USB cable there is no adb: the app reads its own log (allowed for its own
+     * process), keeps the useful lines and hands them to the share sheet (Zalo, Gmail...).
+     */
+    private void shareOwnLog() {
+        final android.content.Context ctx = requireContext();
+        new Thread(() -> {
+            final StringBuilder out = new StringBuilder("R-NewPipe "
+                    + org.schabi.newpipe.BuildConfig.VERSION_NAME + "\n");
+            try {
+                final Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-d",
+                        "-v", "time", "--pid=" + android.os.Process.myPid()});
+                final java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(p.getInputStream()));
+                final java.util.ArrayDeque<String> keep = new java.util.ArrayDeque<>();
+                int stack = 0;
+                String line;
+                while ((line = r.readLine()) != null) {
+                    final boolean interesting = line.matches(".*(RNet|ViDub|RGemini|RTranslate"
+                            + "|Player|ErrorActivity|Exception|Error|PoToken|DiscoverEngine).*");
+                    final boolean frame = line.contains("\tat ");
+                    if (frame) {
+                        if (stack++ < 4) {
+                            keep.add(line);
+                        }
+                        continue;
+                    }
+                    stack = 0;
+                    if (interesting) {
+                        keep.add(line);
+                    }
+                    while (keep.size() > 600) {
+                        keep.removeFirst();
+                    }
+                }
+                for (final String l : keep) {
+                    out.append(l.replaceAll("AQ\\.[A-Za-z0-9_-]{10,}", "AQ.<key>")
+                            .replaceAll("AIza[A-Za-z0-9_-]{10,}", "AIza<key>")).append('\n');
+                }
+            } catch (final Exception e) {
+                out.append("cannot read log: ").append(e);
+            }
+            final String text = out.toString();
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                final android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("log", text));
+                }
+                final android.content.Intent send = new android.content.Intent(
+                        android.content.Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "R-NewPipe log")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, text);
+                android.widget.Toast.makeText(ctx, "Đã sao chép log. Chọn Zalo hoặc Gmail để "
+                        + "gửi cho chính bạn", android.widget.Toast.LENGTH_LONG).show();
+                startActivity(android.content.Intent.createChooser(send, "Gửi log"));
+            });
+        }).start();
     }
 
     /** The user's own free AI Studio key; without it Google Translate / ML Kit are used. */

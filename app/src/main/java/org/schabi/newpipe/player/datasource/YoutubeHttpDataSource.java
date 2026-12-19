@@ -669,6 +669,11 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         if (isVisionOsStreamingUrl(requestUrl)) {
             httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
                     getVisionOsUserAgent(null));
+        } else if (org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+                .isAndroidVrStreamingUrl(requestUrl)) {
+            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
+                    org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+                            .getAndroidVrUserAgent());
         } else {
             // non-mobile user agent
             httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT, DownloaderImpl.USER_AGENT);

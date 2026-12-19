@@ -40,6 +40,13 @@
         tools:ignore="HardcodedText" />
 
     <item
+        android:id="@+id/action_r_send_log"
+        android:orderInCategory="6"
+        android:title="Gửi log cho dev"
+        app:showAsAction="never"
+        tools:ignore="HardcodedText" />
+
+    <item
         android:id="@+id/action_r_report"
         android:orderInCategory="99"
         android:title="@string/r_report"

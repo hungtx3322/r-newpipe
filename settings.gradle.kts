@@ -36,3 +36,11 @@ include("shared")
 //                .using(project(":extractor"))
 //        }
 //    }
+
+// R-NewPipe: own copy of the extractor (v0.27.1 + fallback when YouTube asks "not a bot")
+includeBuild("extractor-src") {
+    dependencySubstitution {
+        substitute(module("com.github.TeamNewPipe:NewPipeExtractor"))
+            .using(project(":extractor"))
+    }
+}
