@@ -1539,7 +1539,8 @@ public final class VideoDetailFragment
         updateTabs(info);
 
         animate(binding.detailThumbnailPlayButton, true, 200);
-        binding.detailVideoTitleView.setText(title);
+        org.schabi.newpipe.util.RTranslate.titleWithTranslation(binding.detailVideoTitleView,
+                title, 3);
 
         binding.detailSubChannelThumbnailView.setVisibility(View.GONE);
 

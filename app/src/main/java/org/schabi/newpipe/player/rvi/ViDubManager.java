@@ -49,6 +49,7 @@ public final class ViDubManager {
     private static final String K_RATE = "r_vi_rate";
     /** Film sound level while dubbing, constant like a TV voice-over (no ducking per line). */
     private static final String K_BG = "r_vi_bg";
+    private static final String K_VOICE_VOL = "r_vi_voice_vol";
     private static final long TICK_MS = 200;
     // Vietnamese TTS speaks roughly this many characters per second at rate 1.0
     private static final float CHARS_PER_SEC = 14f;
@@ -447,6 +448,7 @@ public final class ViDubManager {
         final float rate = base * Math.min(1.3f, Math.max(1f, needed / available));
         tts.setSpeechRate(rate);
         final Bundle params = new Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.getFloat(K_VOICE_VOL, 1f));
         // let the current line finish like a voice-over; cut it only if one is already waiting
         final int queueMode = tts.isSpeaking() && !lineQueued
                 ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
@@ -518,7 +520,8 @@ public final class ViDubManager {
                 "Bộ đọc giọng",
                 "Giọng đọc",
                 "Tốc độ đọc: " + prefs.getFloat(K_RATE, 1.1f) + "x",
-                "Âm lượng tiếng phim: " + Math.round(prefs.getFloat(K_BG, 0.8f) * 100) + "%",
+                "Âm lượng: phim " + Math.round(prefs.getFloat(K_BG, 0.8f) * 100) + "%, giọng "
+                        + Math.round(prefs.getFloat(K_VOICE_VOL, 1f) * 100) + "%",
                 "Xóa các bản dịch đã lưu"
         };
         dialog(ui)
@@ -536,8 +539,7 @@ public final class ViDubManager {
                                     new float[]{0.8f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f}, "x");
                             break;
                         case 3:
-                            chooseFloat(ui, K_BG, "Âm lượng tiếng phim",
-                                    new float[]{0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f}, "%");
+                            showVolumeSliders(ui);
                             break;
                         default:
                             final java.io.File dir = new java.io.File(context.getCacheDir(),
@@ -554,6 +556,55 @@ public final class ViDubManager {
                     }
                 })
                 .show();
+    }
+
+    /** Two sliders, applied while dragging so the mix can be judged by ear. */
+    private void showVolumeSliders(final Context ui) {
+        final float density = ui.getResources().getDisplayMetrics().density;
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(ui);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        final int pad = (int) (20 * density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        addSlider(box, "Tiếng phim", K_BG, 0.8f, v -> {
+            final ExoPlayer exo = player.getExoPlayer();
+            if (exo != null && mode == MODE_DUB) {
+                exo.setVolume(v);
+                bgLowered = true;
+            }
+        });
+        addSlider(box, "Giọng đọc", K_VOICE_VOL, 1f, v -> { });
+        dialog(ui).setTitle("Âm lượng").setView(box).setPositiveButton("Xong", null).show();
+    }
+
+    private void addSlider(final android.widget.LinearLayout box, final String name,
+                           final String key, final float def,
+                           final java.util.function.Consumer<Float> onChange) {
+        final Context c = box.getContext();
+        final TextView label = new TextView(c);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(c);
+        bar.setMax(100);
+        final int start = Math.round(prefs.getFloat(key, def) * 100);
+        bar.setProgress(start);
+        label.setText(name + ": " + start + "%");
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(final android.widget.SeekBar b, final int value,
+                                          final boolean fromUser) {
+                label.setText(name + ": " + value + "%");
+                prefs.edit().putFloat(key, value / 100f).apply();
+                onChange.accept(value / 100f);
+            }
+
+            @Override
+            public void onStartTrackingTouch(final android.widget.SeekBar b) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(final android.widget.SeekBar b) {
+            }
+        });
+        box.addView(label);
+        box.addView(bar);
     }
 
     private void chooseFloat(final Context ui, final String key, final String title,

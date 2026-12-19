@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 public class StreamMiniInfoItemHolder extends InfoItemHolder {
     public final ImageView itemThumbnailView;
     public final TextView itemVideoTitleView;
+    private final int titleMaxLines;
     public final TextView itemUploaderView;
     public final TextView itemDurationView;
     private final AnimatedProgressBar itemProgressView;
@@ -35,6 +36,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
 
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemVideoTitleView = itemView.findViewById(R.id.itemVideoTitleView);
+        titleMaxLines = itemVideoTitleView.getMaxLines();
         itemUploaderView = itemView.findViewById(R.id.itemUploaderView);
         itemDurationView = itemView.findViewById(R.id.itemDurationView);
         itemProgressView = itemView.findViewById(R.id.itemProgressView);
@@ -52,7 +54,9 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         }
         final StreamInfoItem item = (StreamInfoItem) infoItem;
 
-        itemVideoTitleView.setText(item.getName());
+        itemVideoTitleView.setMaxLines(titleMaxLines);
+        org.schabi.newpipe.util.RTranslate.titleWithTranslation(itemVideoTitleView,
+                item.getName(), titleMaxLines + 2);
         itemUploaderView.setText(item.getUploaderName());
 
         if (item.getDuration() > 0) {

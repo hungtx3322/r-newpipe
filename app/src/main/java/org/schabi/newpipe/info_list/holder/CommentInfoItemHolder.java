@@ -40,6 +40,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     private final RelativeLayout itemRoot;
     private final ImageView itemThumbnailView;
     private final TextView itemContentView;
+    private final TextView translationView;
     private final ImageView itemThumbsUpView;
     private final TextView itemLikesCountView;
     private final TextView itemTitleView;
@@ -57,6 +58,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         itemRoot = itemView.findViewById(R.id.itemRoot);
         itemThumbnailView = itemView.findViewById(R.id.itemThumbnailView);
         itemContentView = itemView.findViewById(R.id.itemCommentContentView);
+        translationView = itemView.findViewById(R.id.rCommentTranslation);
         itemThumbsUpView = itemView.findViewById(R.id.detail_thumbs_up_img_view);
         itemLikesCountView = itemView.findViewById(R.id.detail_thumbs_up_count_view);
         itemTitleView = itemView.findViewById(R.id.itemTitleView);
@@ -129,6 +131,10 @@ public class CommentInfoItemHolder extends InfoItemHolder {
         textEllipsizer.setStreamUrl(item.getUrl());
         textEllipsizer.setContent(item.getCommentText());
         textEllipsizer.ellipsize();
+        org.schabi.newpipe.util.RTranslate.into(translationView, item.getCommentText() == null
+                ? null
+                : androidx.core.text.HtmlCompat.fromHtml(item.getCommentText().getContent(),
+                        androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim());
 
         //noinspection ClickableViewAccessibility
         itemContentView.setOnTouchListener((v, event) -> {

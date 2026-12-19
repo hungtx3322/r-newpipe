@@ -160,6 +160,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     + "menu = [" + menu + "], inflater = [" + inflater + "]");
         }
         inflater.inflate(R.menu.menu_main_fragment, menu);
+        final MenuItem translate = menu.findItem(R.id.action_r_translate);
+        if (translate != null) {
+            translate.setChecked(org.schabi.newpipe.util.RTranslate.enabled(requireContext()));
+        }
 
         final ActionBar supportActionBar = activity.getSupportActionBar();
         if (supportActionBar != null) {
@@ -180,6 +184,16 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             org.schabi.newpipe.util.external_communication.ShareUtils.openUrlInApp(
                     requireContext(),
                     org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
+            return true;
+        }
+        if (item.getItemId() == R.id.action_r_translate) {
+            final boolean on = !item.isChecked();
+            item.setChecked(on);
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+                    .edit().putBoolean(org.schabi.newpipe.util.RTranslate.PREF, on).apply();
+            android.widget.Toast.makeText(requireContext(), on
+                    ? "Sẽ dịch tiêu đề và bình luận sang tiếng Việt"
+                    : "Đã tắt dịch tiêu đề và bình luận", android.widget.Toast.LENGTH_SHORT).show();
             return true;
         }
         if (item.getItemId() == R.id.action_r_open_link) {
