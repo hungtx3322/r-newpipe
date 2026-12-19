@@ -32,7 +32,7 @@ final class ViCache {
 
     private static File file(final Context context, final String videoId) {
         return new File(dir(context), videoId.replaceAll("[^A-Za-z0-9_-]", "_") + "."
-                + org.schabi.newpipe.util.RGemini.engine(context) + ".v2.tsv");
+                + org.schabi.newpipe.util.RGemini.engine(context) + ".v3.tsv");
     }
 
     @Nullable

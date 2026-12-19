@@ -248,7 +248,8 @@ public final class ViDubManager {
                 return;
             }
             segments = track.segments; // shows source text until translated
-            if (gemini && translateWithGemini(track.segments, id, info.getName())) {
+            if (gemini && translateWithGemini(track.segments, id, info.getName(),
+                    info.getDescription() == null ? "" : info.getDescription().content())) {
                 Log.i(TAG, "translated by Gemini");
                 if (id.equals(videoId)) {
                     ViCache.write(context, id, track.segments);
@@ -282,7 +283,8 @@ public final class ViDubManager {
      * first. Returns false on any failure, the remaining lines then go to ML Kit.
      */
     private boolean translateWithGemini(final List<ViSegment> list, final String id,
-                                        final String title) throws InterruptedException {
+                                        final String title, final String description)
+            throws InterruptedException {
         final int block = 80;
         String notes = "";
         String previous = "";
@@ -303,8 +305,31 @@ public final class ViDubManager {
         for (int i = 0; i < p; i += block) {
             ranges.add(new int[]{i, Math.min(p, i + block)});
         }
+        boolean bookDone = false;
         int failures = 0;
         for (int b = 0; b < ranges.size(); b++) {
+            if (b == 1 && !bookDone) {
+                // after the first lines are out, read the whole script for the character book
+                bookDone = true;
+                try {
+                    final List<String> all = new java.util.ArrayList<>();
+                    for (final ViSegment s : list) {
+                        all.add(s.source);
+                    }
+                    final String book = org.schabi.newpipe.util.RGemini.characterBook(context,
+                            all, title, description);
+                    if (!book.isEmpty()) {
+                        notes = book;
+                        // the first lines were done without it: redo them at the end
+                        ranges.add(ranges.get(0));
+                    }
+                    Log.i(TAG, "character book: " + book);
+                } catch (final InterruptedException e) {
+                    throw e;
+                } catch (final Exception e) {
+                    Log.w(TAG, "character book failed", e);
+                }
+            }
             final int[] range = ranges.get(b);
             final int from = range[0];
             if (!id.equals(videoId) || Thread.currentThread().isInterrupted()) {
@@ -319,7 +344,7 @@ public final class ViDubManager {
             try {
                 final org.schabi.newpipe.util.RGemini.SubtitleResult r =
                         org.schabi.newpipe.util.RGemini.translateSubtitles(context, src, title,
-                                notes, previous);
+                                description, notes, previous);
                 for (int i = 0; i < part.size(); i++) {
                     if (!r.lines.get(i).isEmpty()) {
                         part.get(i).vi = r.lines.get(i);

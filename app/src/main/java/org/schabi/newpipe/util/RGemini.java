@@ -88,6 +88,57 @@ public final class RGemini {
                 .getString(K_KEY, "").trim();
     }
 
+    /** Forms of address are what makes a Vietnamese voice-over sound right or wrong. */
+    private static final String ADDRESS_RULES = "XƯNG HÔ LÀ ĐIỀU QUAN TRỌNG NHẤT. Làm theo:\n"
+            + "A. XÁC ĐỊNH GIỚI TÍNH, không bao giờ mặc định là nam. Dựa vào: từ gọi trong câu "
+            + "gốc (Mom/Mother/妈/엄마/お母さん = mẹ; Dad/爸/아빠/お父さん = bố; Grandma/奶奶/"
+            + "外婆/할머니 = bà; sister/姐/妹/언니/누나 = chị/em gái; brother/哥/弟/형/오빠 = "
+            + "anh/em trai; aunt/阿姨/姑/이모 = cô/dì; uncle/叔/伯/舅/삼촌 = chú/bác/cậu), đại từ "
+            + "(she/her/她 = nữ, he/him/他 = nam), Mr/Mrs/Ms/Miss/先生/小姐/女士, tên riêng, sổ "
+            + "nhân vật. Từ thân tộc trong câu gốc là căn cứ chắc chắn nhất: \"Mom\" luôn là "
+            + "mẹ, không được thành bố/cha. Chưa rõ giới tính thì gọi bằng tên hoặc lược chủ "
+            + "ngữ, đừng đoán.\n"
+            + "B. XÁC ĐỊNH AI NÓI VỚI AI: dòng bắt đầu bằng \"-\" là người khác nói; câu hỏi "
+            + "và câu đáp thường là hai người; người được gọi tên hay gọi bằng từ thân tộc ở "
+            + "đầu/cuối câu là người nghe.\n"
+            + "C. CHỌN CẶP XƯNG HÔ theo quan hệ (người nói xưng - gọi người nghe):\n"
+            + "- Bố/mẹ với con: bố (ba, cha) - con, mẹ (má) - con; con xưng con, gọi bố/mẹ. "
+            + "Bố mẹ chồng/vợ với dâu/rể: bố/mẹ - con.\n"
+            + "- Ông bà với cháu: ông - cháu, bà - cháu (nội/ngoại như nhau).\n"
+            + "- Anh chị em: anh/chị - em; em xưng em. Chinese 哥/姐/弟/妹, Korean 형/오빠/누나/"
+            + "언니 cho biết chính xác ai lớn ai nhỏ, ai nam ai nữ.\n"
+            + "- Họ hàng: chú/bác/cô/dì/cậu/mợ/thím - cháu (叔叔 chú, 伯伯 bác, 姑姑 cô, 阿姨 "
+            + "dì hoặc cô, 舅舅 cậu).\n"
+            + "- Vợ chồng, người yêu: anh - em (chồng/bạn trai xưng anh); vợ chồng già: ông - "
+            + "bà hoặc mình; khi cãi nhau to có thể tôi - anh/cô.\n"
+            + "- Bạn bè cùng tuổi: tớ - cậu (học sinh), mình - cậu/bạn, tao - mày (thân suồng "
+            + "sã, giang hồ, côn đồ); nam lớn tuổi hơn chút: anh - em/chú em.\n"
+            + "- Người lớn với trẻ em lạ: chú/cô/bác - cháu; trẻ em: cháu/con - chú/cô.\n"
+            + "- Thầy cô với học trò: thầy/cô - em (các em); học trò: em - thầy/cô.\n"
+            + "- Công việc: sếp với nhân viên trẻ: tôi/anh/chị - cậu/em/cô; nhân viên: em/tôi - "
+            + "sếp/anh/chị/giám đốc. Cảnh sát với nghi phạm: tôi - anh/mày; với dân: tôi - "
+            + "anh/chị/bác.\n"
+            + "- Người lạ, lịch sự: tôi - anh/chị/cô/ông/bà/cậu theo tuổi và giới; phục vụ với "
+            + "khách: em/tôi - anh/chị/quý khách.\n"
+            + "- Thù địch, khinh miệt: tao - mày, ta - ngươi (cổ trang); kẻ ác nói về người "
+            + "khác: hắn, thằng đó, con đó.\n"
+            + "- Cổ trang, kiếm hiệp, cung đấu: trẫm - khanh/ái phi, thần/nô tài/nô tì - bệ "
+            + "hạ/hoàng thượng/nương nương, bổn cung, ai gia; tại hạ - các hạ; sư phụ - đồ nhi; "
+            + "sư huynh/sư tỷ - sư đệ/sư muội; huynh - đệ, tỷ - muội; công tử, cô nương, tiểu "
+            + "thư, lão gia, phu nhân. Dùng tên Hán Việt cho phim Trung cổ trang.\n"
+            + "- Tiếng Nhật: -san/-kun/-chan/senpai chuyển thành anh/chị/em/cậu/tiền bối hợp "
+            + "quan hệ, không giữ hậu tố.\n"
+            + "- Người dẫn, vlog, tin tức nói với khán giả: mình/tôi - các bạn/quý vị. Độc "
+            + "thoại, tự sự: tôi.\n"
+            + "D. NGÔI THỨ BA phải khớp giới và vai: anh ấy, cô ấy, ông ấy, bà ấy, cậu ấy, "
+            + "thằng bé, con bé, nó (trẻ con hoặc khinh), hắn (kẻ xấu), họ.\n"
+            + "E. NHẤT QUÁN: một cặp nhân vật đã xưng hô thế nào thì giữ nguyên suốt phim, "
+            + "kể cả khi câu gốc chỉ là I/you; chỉ đổi khi quan hệ đổi rõ ràng (thân ↔ cãi "
+            + "nhau, lạ ↔ quen). Tuyệt đối không dùng \"bạn\" giữa người trong gia đình, vợ "
+            + "chồng, người yêu.\n"
+            + "F. Giữ tên riêng (phim Trung: tên Hán Việt), có thể lược I/you khi tiếng Việt "
+            + "tự nhiên hơn.\n\n";
+
     /** One block of subtitles plus the notes on how characters address each other. */
     public static final class SubtitleResult {
         public final List<String> lines;
@@ -107,28 +158,21 @@ public final class RGemini {
     public static SubtitleResult translateSubtitles(@NonNull final Context context,
                                                     @NonNull final List<String> lines,
                                                     final String videoTitle,
+                                                    final String description,
                                                     final String notes,
                                                     final String previous) throws Exception {
         final StringBuilder p = new StringBuilder()
-                .append("Bạn là người dịch thuyết minh phim chuyên nghiệp. Dịch từng dòng phụ đề "
-                        + "trong mảng \"src\" sang tiếng Việt tự nhiên như lời thuyết minh trên "
-                        + "TV, câu gọn để đọc thành tiếng, giữ giọng điệu (đùa, mỉa mai, nghiêm "
-                        + "túc), giữ nguyên tên riêng.\n\n"
-                        + "QUAN TRỌNG NHẤT là xưng hô:\n"
-                        + "- Từ nội dung, đoán ai đang nói với ai và quan hệ của họ (cha mẹ - con, "
-                        + "ông bà - cháu, anh chị - em, vợ chồng, người yêu, bạn bè, thầy - trò, "
-                        + "sếp - nhân viên, kẻ thù, người lạ...), tuổi tác, giới tính.\n"
-                        + "- Chọn cặp xưng hô hợp quan hệ: cha/bố - con, mẹ - con, ông - cháu, "
-                        + "anh - em, chị - em, anh - em hoặc mình - em cho vợ chồng/người yêu, tao "
-                        + "- mày khi bạn thân suồng sã hoặc cãi nhau, tôi - anh/chị/cô/ông với "
-                        + "người lạ, ngài khi trang trọng.\n"
-                        + "- TUYỆT ĐỐI không dùng \"bạn\" giữa người trong gia đình, vợ chồng, người "
-                        + "yêu. Hạn chế \"bạn\" nói chung, chỉ dùng khi nói với khán giả hoặc "
-                        + "người ngang hàng lịch sự.\n"
-                        + "- Một cặp nhân vật đã chọn cách xưng hô thì GIỮ NGUYÊN suốt phim, trừ "
-                        + "khi quan hệ thay đổi rõ ràng (ví dụ đang thân rồi cãi nhau).\n"
-                        + "- \"I/you\" không có chủ ngữ rõ thì có thể lược bớt cho tự nhiên.\n\n")
+                .append("Bạn là biên dịch viên thuyết minh phim chuyên nghiệp. Dịch từng dòng "
+                        + "phụ đề trong mảng \"src\" sang tiếng Việt tự nhiên như lời thuyết minh "
+                        + "trên TV: câu gọn, dễ đọc thành tiếng, giữ giọng điệu (đùa, mỉa mai, "
+                        + "giận, nghiêm túc).\n\n")
+                .append(ADDRESS_RULES)
                 .append("Tên video: \"").append(videoTitle).append("\".\n");
+        if (description != null && !description.isEmpty()) {
+            p.append("Mô tả video (để biết thể loại, nhân vật): ")
+                    .append(description.length() > 600 ? description.substring(0, 600)
+                            : description).append("\n");
+        }
         if (notes != null && !notes.isEmpty()) {
             p.append("Ghi chú xưng hô đã dùng ở các đoạn trước, phải tuân theo: ")
                     .append(notes).append("\n");
@@ -137,8 +181,10 @@ public final class RGemini {
             p.append("Mấy câu ngay trước đoạn này (gốc => đã dịch), để nối mạch:\n")
                     .append(previous).append("\n");
         }
-        p.append("\nTrả về DUY NHẤT một đối tượng JSON: {\"notes\": \"ghi chú ngắn các nhân vật, "
-                + "quan hệ và cặp xưng hô đang dùng, gộp với ghi chú cũ, tối đa 600 ký tự\", "
+        p.append("\nTrả về DUY NHẤT một đối tượng JSON: {\"notes\": \"sổ nhân vật cập nhật, gộp "
+                + "với sổ cũ (giữ nguyên những gì đã chắc chắn, sửa nếu đoạn này cho thấy sai), "
+                + "dạng: THỂ LOẠI: ...; NHÂN VẬT: Tên (nam/nữ, tuổi ước chừng, vai trò); "
+                + "XƯNG HÔ: A→B: A xưng x, gọi B là y; ... Tối đa 1200 ký tự\", "
                 + "\"lines\": [mảng đúng ").append(lines.size())
                 .append(" chuỗi, đúng thứ tự, không gộp, không bỏ dòng]}\n")
                 .append(JsonWriter.string().object().value("src", toArray(lines)).end().done());
@@ -150,6 +196,35 @@ public final class RGemini {
         }
         final String n = o.getString("notes", "");
         return new SubtitleResult(strings(arr), n == null ? "" : n.trim());
+    }
+
+    /**
+     * Reads the whole script once (input is cheap) and writes the character book: who is male
+     * or female, who is whose mother, how each pair addresses each other. Every block is then
+     * translated with it, so the first lines are already right.
+     */
+    public static String characterBook(@NonNull final Context context,
+                                       @NonNull final List<String> lines,
+                                       final String videoTitle,
+                                       final String description) throws Exception {
+        final StringBuilder script = new StringBuilder();
+        for (int i = 0; i < lines.size() && script.length() < 60_000; i++) {
+            script.append(lines.get(i).replace('\n', ' ')).append('\n');
+        }
+        final String prompt = "Bạn chuẩn bị thuyết minh tiếng Việt cho video dưới đây. Đọc "
+                + "TOÀN BỘ phụ đề gốc rồi lập sổ nhân vật để dịch xưng hô cho đúng.\n\n"
+                + ADDRESS_RULES
+                + "Tên video: \"" + videoTitle + "\".\n"
+                + (description == null || description.isEmpty() ? ""
+                : "Mô tả: " + (description.length() > 600 ? description.substring(0, 600)
+                : description) + "\n")
+                + "\nTrả về DUY NHẤT JSON {\"notes\": \"THỂ LOẠI: ... (hiện đại/cổ trang/hoạt "
+                + "hình/vlog/tin tức...); NHÂN VẬT: Tên (nam/nữ, tuổi ước chừng, vai trò, căn cứ "
+                + "ngắn); XƯNG HÔ: A→B: A xưng x, gọi B là y; ... Tối đa 1500 ký tự\"}\n\n"
+                + "PHỤ ĐỀ:\n" + script;
+        final JsonObject o = JsonParser.object().from(generate(context, prompt));
+        final String n = o.getString("notes", "");
+        return n == null ? "" : n.trim();
     }
 
     /** Titles and comments; an item already in Vietnamese comes back as "". */
