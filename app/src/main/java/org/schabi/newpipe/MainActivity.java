@@ -245,8 +245,9 @@ public class MainActivity extends AppCompatActivity {
 
         final App app = App.getInstance();
 
-        // R-NewPipe: updates are only checked from the menu button, never in the background
-        if (false) {
+        // R-NewPipe: check GitHub at most every few hours; a new build is downloaded and
+        // announced by a notification that opens the installer
+        {
             // Start the worker which is checking all conditions
             // and eventually searching for a new version.
             NewVersionWorker.enqueueNewVersionCheckingWork(app, false);

@@ -908,7 +908,10 @@
     <string name="r_discover_title">Khám phá</string>
     <string name="r_check_update">Kiểm tra cập nhật</string>
     <string name="r_checking_update">Đang kiểm tra cập nhật…</string>
-    <string name="r_update_found">Có bản mới, đang mở trang tải</string>
+    <string name="r_update_found">Có bản mới, đang tải</string>
+    <string name="r_update_downloading">Có bản mới, đang tải về…</string>
+    <string name="r_update_ready_title">Bản mới đã tải xong</string>
+    <string name="r_update_ready_text">Chạm để cài %s</string>
     <string name="r_update_failed">Không kiểm tra được, thử lại sau</string>
     <string name="r_overlay_title">Cho phép cửa sổ nổi</string>
     <string name="r_overlay_message">Để video tự thu nhỏ thành cửa sổ nổi khi bạn vuốt về màn hình chính, hãy bật quyền \"Hiển thị trên ứng dụng khác\" cho R-NewPipe.</string>
