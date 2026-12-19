@@ -524,6 +524,34 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public void onWindowFocusChanged(final boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            offerCopiedLink();
+        }
+    }
+
+    /** A YouTube link copied elsewhere (Zalo, laptop sync...) can be opened with one tap. */
+    private void offerCopiedLink() {
+        final String url = org.schabi.newpipe.util.RLinks.findYoutube(
+                org.schabi.newpipe.util.RLinks.clipboardText(this));
+        if (url == null) {
+            return;
+        }
+        final SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(this);
+        if (url.equals(p.getString("r_last_offered_link", null))) {
+            return; // offer each copied link only once
+        }
+        p.edit().putString("r_last_offered_link", url).apply();
+        com.google.android.material.snackbar.Snackbar
+                .make(findViewById(android.R.id.content), "Mở video vừa sao chép?",
+                        com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setDuration(8000)
+                .setAction("Mở", v -> NavigationHelper.openRouterActivity(this, url))
+                .show();
+    }
+
+    @Override
     protected void onResume() {
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());

@@ -182,6 +182,38 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     org.schabi.newpipe.error.ErrorActivity.newIssueUrl("[Góp ý] ", body));
             return true;
         }
+        if (item.getItemId() == R.id.action_r_open_link) {
+            final android.content.Context ctx = requireContext();
+            final android.widget.EditText input = new android.widget.EditText(ctx);
+            input.setHint("Dán link YouTube vào đây");
+            input.setSingleLine(true);
+            final String copied = org.schabi.newpipe.util.RLinks.findAny(
+                    org.schabi.newpipe.util.RLinks.clipboardText(ctx));
+            if (copied != null) {
+                input.setText(copied);
+                input.selectAll();
+            }
+            final int pad = (int) (20 * ctx.getResources().getDisplayMetrics().density);
+            final android.widget.FrameLayout box = new android.widget.FrameLayout(ctx);
+            box.setPadding(pad, pad / 2, pad, 0);
+            box.addView(input);
+            new androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    .setTitle("Mở link")
+                    .setView(box)
+                    .setPositiveButton("Mở", (d, w) -> {
+                        final String url = org.schabi.newpipe.util.RLinks.findAny(
+                                input.getText().toString());
+                        if (url == null) {
+                            android.widget.Toast.makeText(ctx, "Không thấy link trong ô",
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                        } else {
+                            NavigationHelper.openRouterActivity(ctx, url);
+                        }
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return true;
+        }
         if (item.getItemId() == R.id.action_r_check_update) {
             android.widget.Toast.makeText(requireContext(), R.string.r_checking_update,
                     android.widget.Toast.LENGTH_SHORT).show();
