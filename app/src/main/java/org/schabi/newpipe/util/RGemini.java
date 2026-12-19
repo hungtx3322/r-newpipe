@@ -37,6 +37,7 @@ public final class RGemini {
      * (Gemini 2.5), 2 nothing. Moves on when the model refuses one.
      */
     private static volatile int thinkMode = 0;
+    private static volatile long mainOutUntil = 0;
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
@@ -312,7 +313,10 @@ public final class RGemini {
                 .getString(K_MODEL, DEFAULT_MODEL).trim();
         // "high demand" (503) and per-minute limits (429) pass quickly: wait and retry, then
         // try the lighter model, which has its own capacity and quota
-        final String[] models = {chosen.isEmpty() ? DEFAULT_MODEL : chosen, FALLBACK_MODEL};
+        final String main = chosen.isEmpty() ? DEFAULT_MODEL : chosen;
+        // the main model's free quota ran out a moment ago: go straight to the lite one
+        final String[] models = System.currentTimeMillis() < mainOutUntil
+                ? new String[]{FALLBACK_MODEL} : new String[]{main, FALLBACK_MODEL};
         final long[] waits = {0, 3000, 8000};
         String[] res = null;
         outer:
@@ -332,6 +336,10 @@ public final class RGemini {
                     break outer;
                 }
                 android.util.Log.w("RGemini", model + " busy: HTTP " + res[0]);
+                if (res[0].equals("429") && model.equals(main)) {
+                    mainOutUntil = System.currentTimeMillis() + 15 * 60_000;
+                    continue outer;
+                }
             }
         }
         final int code = Integer.parseInt(res[0]);

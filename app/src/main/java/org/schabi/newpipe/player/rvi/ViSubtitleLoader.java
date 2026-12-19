@@ -170,6 +170,9 @@ final class ViSubtitleLoader {
         long end = 0;
         for (int i = 0; i < lines.size(); i++) {
             final ViSegment line = lines.get(i);
+            if (line.source == null || line.source.isEmpty()) {
+                continue; // only symbols or a sound cue, nothing left after cleaning
+            }
             if (start < 0) {
                 start = line.startMs;
             }
