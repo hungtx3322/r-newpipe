@@ -181,8 +181,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 .attach(binding.subtitleView, binding.rViButton);
         org.schabi.newpipe.player.rvi.SleepTimer.attach(binding.rSleepButton);
 
-        binding.resizeTextView
-                .setText(PlayerHelper.resizeTypeOf(context, binding.surfaceView.getResizeMode()));
+        binding.resizeTextView.setText(
+                org.schabi.newpipe.player.rvi.ViDubManager.engineButtonText(context));
 
         binding.playbackSeekBar.getThumb()
                 .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
@@ -217,7 +217,17 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         binding.playbackSeekBar.setOnSeekBarChangeListener(this);
         binding.captionTextView.setOnClickListener(makeOnClickListener(this::onCaptionClicked));
-        binding.resizeTextView.setOnClickListener(makeOnClickListener(this::onResizeClicked));
+        // this button now picks the translation; holding it still changes the video size
+        binding.resizeTextView.setOnClickListener(makeOnClickListener(() ->
+                org.schabi.newpipe.player.rvi.ViDubManager.of(player).chooseEngine(
+                        binding.resizeTextView.getContext(), binding.resizeTextView)));
+        binding.resizeTextView.setOnLongClickListener(v -> {
+            onResizeClicked();
+            android.widget.Toast.makeText(context, "Khung hình: " + PlayerHelper.resizeTypeOf(
+                    context, binding.surfaceView.getResizeMode()),
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        });
         binding.playbackLiveSync.setOnClickListener(makeOnClickListener(player::seekToDefault));
 
         playerGestureListener = buildGestureListener();
@@ -294,6 +304,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.playbackSeekBar.setOnSeekBarChangeListener(null);
         binding.captionTextView.setOnClickListener(null);
         binding.resizeTextView.setOnClickListener(null);
+        binding.resizeTextView.setOnLongClickListener(null);
         binding.playbackLiveSync.setOnClickListener(null);
 
         binding.getRoot().setOnTouchListener(null);
@@ -1622,7 +1633,6 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {
         binding.surfaceView.setResizeMode(resizeMode);
-        binding.resizeTextView.setText(PlayerHelper.resizeTypeOf(context, resizeMode));
     }
 
     void onResizeClicked() {

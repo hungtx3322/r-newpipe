@@ -75,6 +75,7 @@ public final class ViDubManager {
     private int mode;
     @Nullable
     private String videoId;
+    private StreamInfo lastInfo;
     private volatile List<ViSegment> segments = Collections.emptyList();
     private volatile long lastPositionMs = 0;
     @Nullable
@@ -188,6 +189,7 @@ public final class ViDubManager {
     // ---------------------------------------------------------------------------------------
 
     public void onStream(@NonNull final StreamInfo info) {
+        lastInfo = info;
         if (info.getId().equals(videoId) && !segments.isEmpty()) {
             return;
         }
@@ -221,7 +223,13 @@ public final class ViDubManager {
                 toast("Video này không có phụ đề để dịch");
                 return;
             }
-            final boolean gemini = org.schabi.newpipe.util.RGemini.usable(context);
+            final String engine = org.schabi.newpipe.util.RGemini.engine(context);
+            if (org.schabi.newpipe.util.RGemini.GEMINI.equals(engine)
+                    && !org.schabi.newpipe.util.RGemini.hasKey(context)) {
+                toast("Chưa có khóa Gemini. Ở màn hình chính bấm ⋮ → Dịch bằng AI (Gemini)");
+                return;
+            }
+            final boolean gemini = org.schabi.newpipe.util.RGemini.useGemini(context);
             final ViSubtitleLoader.Track track = ViSubtitleLoader.load(stream, !gemini);
             Log.i(TAG, "segments=" + track.segments.size());
             if (track.segments.isEmpty()) {
@@ -247,6 +255,10 @@ public final class ViDubManager {
                 if (id.equals(videoId)) {
                     ViCache.write(context, id, track.segments);
                 }
+                return;
+            }
+            if (!org.schabi.newpipe.util.RGemini.googleAllowed(context)) {
+                toast("Gemini chưa dịch được, thử lại sau hoặc chọn bản dịch Google");
                 return;
             }
             if (!translator.prepare(track.language)) {
@@ -640,6 +652,46 @@ public final class ViDubManager {
     // ---------------------------------------------------------------------------------------
     // Settings
     // ---------------------------------------------------------------------------------------
+
+    /** Lets the user pick Google, Gemini or both; the current video is translated again. */
+    public void chooseEngine(@NonNull final Context ui, @NonNull final TextView engineButton) {
+        final String[] values = {org.schabi.newpipe.util.RGemini.GOOGLE,
+                org.schabi.newpipe.util.RGemini.GEMINI, org.schabi.newpipe.util.RGemini.MIX};
+        final String[] names = {
+                "Google Dịch: nhanh, không cần khóa",
+                "Gemini AI: dịch hay hơn, cần khóa Gemini",
+                "Kết hợp: dùng Gemini, lỗi hoặc hết lượt thì dùng Google"};
+        final int checked = java.util.Arrays.asList(values)
+                .indexOf(org.schabi.newpipe.util.RGemini.engine(context));
+        dialog(ui).setTitle("Bản dịch (phụ đề, lồng tiếng, tiêu đề, bình luận)")
+                .setSingleChoiceItems(names, checked, (d, which) -> {
+                    d.dismiss();
+                    if (which == checked) {
+                        return;
+                    }
+                    if (which == 1 && !org.schabi.newpipe.util.RGemini.hasKey(context)) {
+                        toast("Chưa có khóa Gemini. Ở màn hình chính bấm ⋮ → Dịch bằng AI "
+                                + "(Gemini) để lấy khóa trước");
+                        return;
+                    }
+                    PreferenceManager.getDefaultSharedPreferences(context).edit()
+                            .putString(org.schabi.newpipe.util.RGemini.K_ENGINE, values[which])
+                            .apply();
+                    org.schabi.newpipe.util.RTranslate.clear();
+                    engineButton.setText(engineButtonText(context));
+                    if (lastInfo != null) {
+                        stopSpeech();
+                        videoId = null;
+                        onStream(lastInfo);
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    public static String engineButtonText(@NonNull final Context c) {
+        return "Dịch: " + org.schabi.newpipe.util.RGemini.engineLabel(c);
+    }
 
     /** In the popup player there is no activity window, so dialogs go on the overlay layer. */
     static AlertDialog.Builder dialog(final Context ui) {

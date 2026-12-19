@@ -428,15 +428,16 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                 + "điều khoản: tích ô đồng ý rồi bấm \"Continue\" / \"Tiếp tục\".\n\n"
                 + "3. Bấm nút \"Create API key\" (Tạo khóa API). Nếu được hỏi chọn dự án "
                 + "(project), cứ chọn dự án có sẵn hoặc \"Create API key in new project\".\n\n"
-                + "4. Một dãy ký tự dài bắt đầu bằng AIza... hiện ra. Bấm biểu tượng sao chép "
+                + "4. Một dãy ký tự dài (bắt đầu bằng AQ. hoặc AIza) hiện ra. Bấm biểu tượng sao chép "
                 + "(hai ô vuông chồng nhau) hoặc chữ \"Copy\" bên cạnh.\n\n"
                 + "5. Quay lại app này, mở lại mục \"Dịch bằng AI (Gemini)\", bấm \"Dán khóa\" "
                 + "rồi bấm \"Lưu và thử\". Hiện chữ \"Gemini hoạt động\" là xong.\n\n"
                 + "Lưu ý: khóa như mật khẩu, đừng gửi cho người khác. Hết lượt miễn phí "
-                + "trong ngày thì app tự dùng Google Dịch, không mất tiền. Muốn tắt thì xóa "
+                + "trong ngày thì app dùng Google Dịch (nếu chọn Kết hợp), không mất tiền. "
+                + "Chọn Google / Gemini / Kết hợp ở nút \"Dịch:\" trên trình phát video. Muốn tắt thì xóa "
                 + "trắng ô khóa rồi bấm \"Lưu và thử\".\n");
         final android.widget.EditText key = new android.widget.EditText(ctx);
-        key.setHint("Khóa API (AIza...)");
+        key.setHint("Khóa API (AQ... hoặc AIza...)");
         key.setSingleLine(true);
         key.setText(prefs.getString(org.schabi.newpipe.util.RGemini.K_KEY, ""));
         final android.widget.EditText model = new android.widget.EditText(ctx);

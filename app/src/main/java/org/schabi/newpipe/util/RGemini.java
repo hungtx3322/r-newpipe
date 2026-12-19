@@ -44,8 +44,39 @@ public final class RGemini {
     private RGemini() {
     }
 
-    public static boolean usable(@NonNull final Context context) {
-        return !key(context).isEmpty() && System.currentTimeMillis() > blockedUntil;
+    public static final String K_ENGINE = "r_translate_engine";
+    public static final String GOOGLE = "google";
+    public static final String GEMINI = "gemini";
+    public static final String MIX = "mix";
+
+    /** Which translations the user wants: only Google, only Gemini, or Gemini then Google. */
+    public static String engine(@NonNull final Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(K_ENGINE, MIX);
+    }
+
+    public static String engineLabel(@NonNull final Context context) {
+        switch (engine(context)) {
+            case GOOGLE: return "Google";
+            case GEMINI: return "Gemini";
+            default: return "Kết hợp";
+        }
+    }
+
+    public static boolean hasKey(@NonNull final Context context) {
+        return !key(context).isEmpty();
+    }
+
+    /** Whether to ask Gemini now. Only in "mix" a quota error pauses it for a minute. */
+    public static boolean useGemini(@NonNull final Context context) {
+        final String e = engine(context);
+        return !GOOGLE.equals(e) && hasKey(context)
+                && (GEMINI.equals(e) || System.currentTimeMillis() > blockedUntil);
+    }
+
+    /** In "Gemini" mode Google is never used, so the two are not mixed. */
+    public static boolean googleAllowed(@NonNull final Context context) {
+        return !GEMINI.equals(engine(context));
     }
 
     private static String key(final Context context) {

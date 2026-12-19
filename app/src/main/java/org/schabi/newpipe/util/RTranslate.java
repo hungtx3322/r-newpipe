@@ -126,7 +126,7 @@ public final class RTranslate {
             list.add(onMain);
             PENDING.put(text, list);
         }
-        if (app != null && RGemini.usable(app)) {
+        if (app != null && RGemini.useGemini(app)) {
             synchronized (BATCH) {
                 BATCH.add(text);
                 MAIN.removeCallbacks(FLUSH);
@@ -135,7 +135,16 @@ public final class RTranslate {
             }
             return;
         }
+        if (app != null && !RGemini.googleAllowed(app)) {
+            finish(text, "", false); // Gemini only, but no key
+            return;
+        }
         POOL.execute(() -> complete(text, fetchOrEmpty(text)));
+    }
+
+    /** Called when the user switches between Google and Gemini. */
+    public static void clear() {
+        CACHE.evictAll();
     }
 
     private static void flushBatch() {
@@ -157,8 +166,15 @@ public final class RTranslate {
             } catch (final Exception e) {
                 android.util.Log.w("RTranslate", "Gemini failed, using Google Translate", e);
             }
+            final boolean google = RGemini.googleAllowed(app);
             for (int i = 0; i < texts.size(); i++) {
-                complete(texts.get(i), vi != null ? vi.get(i) : fetchOrEmpty(texts.get(i)));
+                if (vi != null) {
+                    complete(texts.get(i), vi.get(i));
+                } else if (google) {
+                    complete(texts.get(i), fetchOrEmpty(texts.get(i)));
+                } else {
+                    finish(texts.get(i), "", false); // not cached: Gemini is retried later
+                }
             }
         });
     }
@@ -172,7 +188,13 @@ public final class RTranslate {
     }
 
     private static void complete(final String text, final String vi) {
-        CACHE.put(text, vi);
+        finish(text, vi, true);
+    }
+
+    private static void finish(final String text, final String vi, final boolean cache) {
+        if (cache) {
+            CACHE.put(text, vi);
+        }
         final List<Consumer<String>> list;
         synchronized (PENDING) {
             list = PENDING.remove(text);
