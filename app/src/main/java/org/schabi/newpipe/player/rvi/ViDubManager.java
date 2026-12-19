@@ -47,7 +47,8 @@ public final class ViDubManager {
     private static final String K_ENGINE = "r_vi_engine";
     private static final String K_VOICE = "r_vi_voice";
     private static final String K_RATE = "r_vi_rate";
-    private static final String K_DUCK = "r_vi_duck";
+    /** Film sound level while dubbing, constant like a TV voice-over (no ducking per line). */
+    private static final String K_BG = "r_vi_bg";
     private static final long TICK_MS = 200;
     // Vietnamese TTS speaks roughly this many characters per second at rate 1.0
     private static final float CHARS_PER_SEC = 14f;
@@ -79,8 +80,9 @@ public final class ViDubManager {
     private Future<?> job;
     private int shownIndex = -2;
     private int spokenIndex = -1;
-    private boolean ducked = false;
-    private float volumeBeforeDuck = 1f;
+    private boolean bgLowered = false;
+    /** true while one line waits behind the one being spoken */
+    private volatile boolean lineQueued = false;
     private boolean ticking = false;
 
     private ViDubManager(@NonNull final Player player) {
@@ -142,8 +144,11 @@ public final class ViDubManager {
         updateButton();
         toast(mode == MODE_DUB ? "Phụ đề + lồng tiếng Việt"
                 : mode == MODE_SUBS ? "Phụ đề tiếng Việt" : "Tắt tiếng Việt");
-        if (mode == MODE_OFF) {
+        if (mode != MODE_DUB) {
             stopSpeech();
+            restoreFilmVolume();
+        }
+        if (mode == MODE_OFF) {
             showCue(null);
             if (tts != null) {
                 tts.shutdown();
@@ -329,8 +334,10 @@ public final class ViDubManager {
         }
 
         if (mode != MODE_DUB) {
+            restoreFilmVolume();
             return;
         }
+        lowerFilmVolume();
         if (!exo.isPlaying()) {
             stopSpeech();
             return;
@@ -406,17 +413,16 @@ public final class ViDubManager {
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override
                 public void onStart(final String utteranceId) {
-                    main.post(ViDubManager.this::duck);
+                    lineQueued = false;
                 }
 
                 @Override
                 public void onDone(final String utteranceId) {
-                    main.post(ViDubManager.this::unduck);
                 }
 
                 @Override
                 public void onError(final String utteranceId) {
-                    main.post(ViDubManager.this::unduck);
+                    lineQueued = false;
                 }
             });
             ttsReady = true;
@@ -437,37 +443,39 @@ public final class ViDubManager {
         final long nextStart = idx + 1 < list.size() ? list.get(idx + 1).startMs : seg.endMs;
         final float available = Math.max(0.8f, (nextStart - seg.startMs) / 1000f);
         final float needed = seg.vi.length() / (CHARS_PER_SEC * base);
-        // speed up long sentences so the voice keeps pace with the video
-        final float rate = base * Math.min(1.8f, Math.max(1f, needed / available));
+        // only a mild speed-up for long lines: big jumps in pace sound unnatural
+        final float rate = base * Math.min(1.3f, Math.max(1f, needed / available));
         tts.setSpeechRate(rate);
         final Bundle params = new Bundle();
-        tts.speak(seg.vi, TextToSpeech.QUEUE_FLUSH, params, "s" + idx);
+        // let the current line finish like a voice-over; cut it only if one is already waiting
+        final int queueMode = tts.isSpeaking() && !lineQueued
+                ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
+        lineQueued = queueMode == TextToSpeech.QUEUE_ADD;
+        tts.speak(seg.vi, queueMode, params, "s" + idx);
     }
 
     private void stopSpeech() {
         if (tts != null && ttsReady && tts.isSpeaking()) {
             tts.stop();
         }
-        unduck();
+        lineQueued = false;
     }
 
-    private void duck() {
+    private void lowerFilmVolume() {
         final ExoPlayer exo = player.getExoPlayer();
-        if (exo == null || ducked) {
-            return;
+        final float target = prefs.getFloat(K_BG, 0.8f);
+        if (exo != null && (!bgLowered || exo.getVolume() != target)) {
+            exo.setVolume(target);
+            bgLowered = true;
         }
-        volumeBeforeDuck = exo.getVolume();
-        exo.setVolume(volumeBeforeDuck * prefs.getFloat(K_DUCK, 0.2f));
-        ducked = true;
     }
 
-    private void unduck() {
+    private void restoreFilmVolume() {
         final ExoPlayer exo = player.getExoPlayer();
-        if (exo == null || !ducked) {
-            return;
+        if (exo != null && bgLowered) {
+            exo.setVolume(1f);
         }
-        exo.setVolume(volumeBeforeDuck);
-        ducked = false;
+        bgLowered = false;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -510,7 +518,7 @@ public final class ViDubManager {
                 "Bộ đọc giọng",
                 "Giọng đọc",
                 "Tốc độ đọc: " + prefs.getFloat(K_RATE, 1.1f) + "x",
-                "Tiếng gốc khi đang đọc: " + Math.round(prefs.getFloat(K_DUCK, 0.2f) * 100) + "%",
+                "Âm lượng tiếng phim: " + Math.round(prefs.getFloat(K_BG, 0.8f) * 100) + "%",
                 "Xóa các bản dịch đã lưu"
         };
         dialog(ui)
@@ -528,8 +536,8 @@ public final class ViDubManager {
                                     new float[]{0.8f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f}, "x");
                             break;
                         case 3:
-                            chooseFloat(ui, K_DUCK, "Tiếng gốc khi đang đọc",
-                                    new float[]{0f, 0.1f, 0.2f, 0.35f, 0.5f, 1f}, "%");
+                            chooseFloat(ui, K_BG, "Âm lượng tiếng phim",
+                                    new float[]{0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1f}, "%");
                             break;
                         default:
                             final java.io.File dir = new java.io.File(context.getCacheDir(),
@@ -625,7 +633,7 @@ public final class ViDubManager {
         }
         worker.shutdownNow();
         translator.close();
-        unduck();
+        restoreFilmVolume();
         if (tts != null) {
             tts.shutdown();
             tts = null;
