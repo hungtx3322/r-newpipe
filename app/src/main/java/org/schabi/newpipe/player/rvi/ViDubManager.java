@@ -285,7 +285,9 @@ public final class ViDubManager {
      */
     private boolean translateWithGemini(final List<ViSegment> list, final String id,
                                         final String title) {
-        final int block = 60;
+        final int block = 80;
+        String notes = "";
+        String previous = "";
         final List<Integer> starts = new java.util.ArrayList<>();
         int current = 0;
         for (int i = 0; i < list.size(); i += block) {
@@ -305,13 +307,24 @@ public final class ViDubManager {
                 src.add(s.source);
             }
             try {
-                final List<String> vi = org.schabi.newpipe.util.RGemini
-                        .translateSubtitles(context, src, title);
+                final org.schabi.newpipe.util.RGemini.SubtitleResult r =
+                        org.schabi.newpipe.util.RGemini.translateSubtitles(context, src, title,
+                                notes, previous);
                 for (int i = 0; i < part.size(); i++) {
-                    if (!vi.get(i).isEmpty()) {
-                        part.get(i).vi = vi.get(i);
+                    if (!r.lines.get(i).isEmpty()) {
+                        part.get(i).vi = r.lines.get(i);
                     }
                 }
+                if (!r.notes.isEmpty()) {
+                    notes = r.notes;
+                }
+                Log.i(TAG, "Gemini block " + from + " notes: " + notes);
+                final StringBuilder tail = new StringBuilder();
+                for (int i = Math.max(0, part.size() - 6); i < part.size(); i++) {
+                    tail.append(part.get(i).source).append(" => ")
+                            .append(r.lines.get(i)).append('\n');
+                }
+                previous = tail.toString();
             } catch (final Exception e) {
                 Log.w(TAG, "Gemini failed, using on-device translation", e);
                 return false;

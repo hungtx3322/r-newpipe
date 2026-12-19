@@ -84,19 +84,68 @@ public final class RGemini {
                 .getString(K_KEY, "").trim();
     }
 
-    /** Subtitle lines of one video, translated for a spoken voice-over. */
-    public static List<String> translateSubtitles(@NonNull final Context context,
-                                                  @NonNull final List<String> lines,
-                                                  final String videoTitle) throws Exception {
-        final String prompt = "Bạn là người dịch thuyết minh phim chuyên nghiệp. Dịch từng dòng "
-                + "phụ đề trong mảng JSON dưới đây sang tiếng Việt tự nhiên như lời thuyết minh "
-                + "trên TV: đúng ngữ cảnh, xưng hô hợp với nhân vật và tình huống (anh/em, "
-                + "tao/mày, ông/cháu, mình/bạn...), giữ giọng điệu (đùa, mỉa mai, nghiêm túc), "
-                + "câu gọn để đọc thành tiếng. Giữ nguyên tên riêng. Tên video: \""
-                + videoTitle + "\". Trả về DUY NHẤT một mảng JSON gồm đúng " + lines.size()
-                + " chuỗi theo đúng thứ tự, không gộp, không bỏ dòng.\n"
-                + JsonWriter.string(toArray(lines));
-        return call(context, prompt, lines.size());
+    /** One block of subtitles plus the notes on how characters address each other. */
+    public static final class SubtitleResult {
+        public final List<String> lines;
+        public final String notes;
+
+        SubtitleResult(final List<String> lines, final String notes) {
+            this.lines = lines;
+            this.notes = notes;
+        }
+    }
+
+    /**
+     * Subtitle lines of one video, translated for a spoken voice-over. {@code notes} and
+     * {@code previous} come from the block before, so forms of address stay the same across
+     * blocks (a father and son must not turn into "bạn" halfway).
+     */
+    public static SubtitleResult translateSubtitles(@NonNull final Context context,
+                                                    @NonNull final List<String> lines,
+                                                    final String videoTitle,
+                                                    final String notes,
+                                                    final String previous) throws Exception {
+        final StringBuilder p = new StringBuilder()
+                .append("Bạn là người dịch thuyết minh phim chuyên nghiệp. Dịch từng dòng phụ đề "
+                        + "trong mảng \"src\" sang tiếng Việt tự nhiên như lời thuyết minh trên "
+                        + "TV, câu gọn để đọc thành tiếng, giữ giọng điệu (đùa, mỉa mai, nghiêm "
+                        + "túc), giữ nguyên tên riêng.\n\n"
+                        + "QUAN TRỌNG NHẤT là xưng hô:\n"
+                        + "- Từ nội dung, đoán ai đang nói với ai và quan hệ của họ (cha mẹ - con, "
+                        + "ông bà - cháu, anh chị - em, vợ chồng, người yêu, bạn bè, thầy - trò, "
+                        + "sếp - nhân viên, kẻ thù, người lạ...), tuổi tác, giới tính.\n"
+                        + "- Chọn cặp xưng hô hợp quan hệ: cha/bố - con, mẹ - con, ông - cháu, "
+                        + "anh - em, chị - em, anh - em hoặc mình - em cho vợ chồng/người yêu, tao "
+                        + "- mày khi bạn thân suồng sã hoặc cãi nhau, tôi - anh/chị/cô/ông với "
+                        + "người lạ, ngài khi trang trọng.\n"
+                        + "- TUYỆT ĐỐI không dùng \"bạn\" giữa người trong gia đình, vợ chồng, người "
+                        + "yêu. Hạn chế \"bạn\" nói chung, chỉ dùng khi nói với khán giả hoặc "
+                        + "người ngang hàng lịch sự.\n"
+                        + "- Một cặp nhân vật đã chọn cách xưng hô thì GIỮ NGUYÊN suốt phim, trừ "
+                        + "khi quan hệ thay đổi rõ ràng (ví dụ đang thân rồi cãi nhau).\n"
+                        + "- \"I/you\" không có chủ ngữ rõ thì có thể lược bớt cho tự nhiên.\n\n")
+                .append("Tên video: \"").append(videoTitle).append("\".\n");
+        if (notes != null && !notes.isEmpty()) {
+            p.append("Ghi chú xưng hô đã dùng ở các đoạn trước, phải tuân theo: ")
+                    .append(notes).append("\n");
+        }
+        if (previous != null && !previous.isEmpty()) {
+            p.append("Mấy câu ngay trước đoạn này (gốc => đã dịch), để nối mạch:\n")
+                    .append(previous).append("\n");
+        }
+        p.append("\nTrả về DUY NHẤT một đối tượng JSON: {\"notes\": \"ghi chú ngắn các nhân vật, "
+                + "quan hệ và cặp xưng hô đang dùng, gộp với ghi chú cũ, tối đa 600 ký tự\", "
+                + "\"lines\": [mảng đúng ").append(lines.size())
+                .append(" chuỗi, đúng thứ tự, không gộp, không bỏ dòng]}\n")
+                .append(JsonWriter.string().object().value("src", toArray(lines)).end().done());
+        final JsonObject o = JsonParser.object().from(generate(context, p.toString()));
+        final JsonArray arr = o.getArray("lines");
+        if (arr == null || arr.size() != lines.size()) {
+            throw new IllegalStateException("Gemini returned "
+                    + (arr == null ? 0 : arr.size()) + " of " + lines.size());
+        }
+        final String n = o.getString("notes", "");
+        return new SubtitleResult(strings(arr), n == null ? "" : n.trim());
     }
 
     /** Titles and comments; an item already in Vietnamese comes back as "". */
@@ -157,6 +206,25 @@ public final class RGemini {
 
     private static List<String> call(final Context context, final String prompt,
                                      final int expected) throws Exception {
+        final JsonArray arr = JsonParser.array().from(generate(context, prompt));
+        if (arr.size() != expected) {
+            throw new IllegalStateException("Gemini returned " + arr.size() + " of " + expected);
+        }
+        return strings(arr);
+    }
+
+    private static List<String> strings(final JsonArray arr) {
+        final List<String> out = new ArrayList<>(arr.size());
+        for (int i = 0; i < arr.size(); i++) {
+            final String v = arr.getString(i);
+            out.add(v == null ? "" : v.trim());
+        }
+        return out;
+    }
+
+    /** Returns the model's text answer (JSON as asked in the prompt). */
+    private static String generate(final Context context, final String prompt)
+            throws Exception {
         final String model = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(K_MODEL, DEFAULT_MODEL).trim();
         final String url = "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -175,17 +243,7 @@ public final class RGemini {
                     + res[1].substring(0, Math.min(300, res[1].length())));
         }
         final JsonObject root = JsonParser.object().from(res[1]);
-        final String text = root.getArray("candidates").getObject(0).getObject("content")
+        return root.getArray("candidates").getObject(0).getObject("content")
                 .getArray("parts").getObject(0).getString("text");
-        final JsonArray arr = JsonParser.array().from(text);
-        if (arr.size() != expected) {
-            throw new IllegalStateException("Gemini returned " + arr.size() + " of " + expected);
-        }
-        final List<String> out = new ArrayList<>(expected);
-        for (int i = 0; i < arr.size(); i++) {
-            final String v = arr.getString(i);
-            out.add(v == null ? "" : v.trim());
-        }
-        return out;
     }
 }
