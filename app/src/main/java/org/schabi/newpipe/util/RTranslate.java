@@ -49,7 +49,7 @@ public final class RTranslate {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** texts waiting to go to Gemini together in one request (free tier: few requests/min) */
     private static final List<String> BATCH = new ArrayList<>();
-    private static final int BATCH_MAX = 30;
+    private static final int BATCH_MAX = 15;
     private static Context app;
     private static final Runnable FLUSH = RTranslate::flushBatch;
 

@@ -10,14 +10,15 @@ import com.grack.nanojson.JsonObject;
 import com.grack.nanojson.JsonParser;
 import com.grack.nanojson.JsonWriter;
 
-import org.schabi.newpipe.DownloaderImpl;
-import org.schabi.newpipe.extractor.downloader.Response;
-
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
 
 /**
  * Translation with Gemini using the user's own free AI Studio key. Callers fall back to Google
@@ -30,6 +31,15 @@ public final class RGemini {
 
     /** after a quota error the free tier is left alone for a minute */
     private static volatile long blockedUntil = 0;
+    /** set when the model refuses thinkingConfig, so later calls skip it */
+    private static volatile boolean noThinkingConfig = false;
+
+    private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
+    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .build();
 
     private RGemini() {
     }
@@ -76,6 +86,38 @@ public final class RGemini {
         return translateTexts(context, Collections.singletonList("Hello, how are you?")).get(0);
     }
 
+    private static String body(final String prompt, final boolean noThinking) {
+        final com.grack.nanojson.JsonStringWriter w = JsonWriter.string()
+                .object()
+                    .array("contents")
+                        .object()
+                            .array("parts")
+                                .object().value("text", prompt).end()
+                            .end()
+                        .end()
+                    .end()
+                    .object("generationConfig")
+                        .value("responseMimeType", "application/json")
+                        .value("temperature", 0.3);
+        if (noThinking) {
+            // translation needs no reasoning; thinking made replies take over 30 s
+            w.object("thinkingConfig").value("thinkingBudget", 0).end();
+        }
+        return w.end().end().done();
+    }
+
+    private static String[] post(final String url, final String key, final String body)
+            throws Exception {
+        final Request request = new Request.Builder().url(url)
+                .header("x-goog-api-key", key)
+                .post(RequestBody.create(body, JSON))
+                .build();
+        try (okhttp3.Response r = CLIENT.newCall(request).execute()) {
+            return new String[]{String.valueOf(r.code()),
+                    r.body() == null ? "" : r.body().string()};
+        }
+    }
+
     private static JsonArray toArray(final List<String> items) {
         final JsonArray a = new JsonArray();
         a.addAll(items);
@@ -88,35 +130,20 @@ public final class RGemini {
                 .getString(K_MODEL, DEFAULT_MODEL).trim();
         final String url = "https://generativelanguage.googleapis.com/v1beta/models/"
                 + (model.isEmpty() ? DEFAULT_MODEL : model) + ":generateContent";
-        final String body = JsonWriter.string()
-                .object()
-                    .array("contents")
-                        .object()
-                            .array("parts")
-                                .object().value("text", prompt).end()
-                            .end()
-                        .end()
-                    .end()
-                    .object("generationConfig")
-                        .value("responseMimeType", "application/json")
-                        .value("temperature", 0.3)
-                    .end()
-                .end()
-                .done();
-        final Response response = DownloaderImpl.getInstance().post(url, Map.of(
-                "Content-Type", List.of("application/json"),
-                "x-goog-api-key", List.of(key(context))),
-                body.getBytes(StandardCharsets.UTF_8));
-        final int code = response.responseCode();
+        String[] res = post(url, key(context), body(prompt, !noThinkingConfig));
+        if (res[0].equals("400") && !noThinkingConfig && res[1].contains("hinking")) {
+            noThinkingConfig = true;
+            res = post(url, key(context), body(prompt, false));
+        }
+        final int code = Integer.parseInt(res[0]);
         if (code == 429 || code == 503) {
             blockedUntil = System.currentTimeMillis() + 60_000;
         }
         if (code != 200) {
             throw new IllegalStateException("Gemini HTTP " + code + ": "
-                    + response.responseBody().substring(0,
-                    Math.min(300, response.responseBody().length())));
+                    + res[1].substring(0, Math.min(300, res[1].length())));
         }
-        final JsonObject root = JsonParser.object().from(response.responseBody());
+        final JsonObject root = JsonParser.object().from(res[1]);
         final String text = root.getArray("candidates").getObject(0).getObject("content")
                 .getArray("parts").getObject(0).getString("text");
         final JsonArray arr = JsonParser.array().from(text);
