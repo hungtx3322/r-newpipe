@@ -548,6 +548,8 @@ public final class ViDubManager {
                 @Override
                 public void onDone(final String utteranceId) {
                     if (utteranceId.startsWith("f")) {
+                        ViLouder.amplify(boostFile(utteranceId),
+                                prefs.getFloat(K_VOICE_VOL, 1f));
                         main.post(() -> onBoostFileReady(utteranceId));
                     }
                 }
@@ -605,14 +607,13 @@ public final class ViDubManager {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Louder than 100%: Android caps TTS volume, so the line is rendered to a file and played
-    // through our own MediaPlayer with a LoudnessEnhancer
+    // Louder than 100%: Android caps TTS volume, so the line is rendered to a file, its samples
+    // are amplified (ViLouder) and it is played through our own MediaPlayer. LoudnessEnhancer
+    // was dropped: a new one per line ramps up from quiet, so lines came out loud and soft
     // ---------------------------------------------------------------------------------------
 
     @Nullable
     private android.media.MediaPlayer boostPlayer;
-    @Nullable
-    private android.media.audiofx.LoudnessEnhancer boostFx;
     @Nullable
     private java.io.File boostQueued;
     private String boostWanted = "";
@@ -653,15 +654,6 @@ public final class ViDubManager {
             final android.media.MediaPlayer mp = new android.media.MediaPlayer();
             mp.setDataSource(file.getAbsolutePath());
             mp.prepare();
-            final float vol = prefs.getFloat(K_VOICE_VOL, 1f);
-            try {
-                boostFx = new android.media.audiofx.LoudnessEnhancer(mp.getAudioSessionId());
-                // gain in millibels: 200% amplitude = +6 dB = 602 mB
-                boostFx.setTargetGain((int) Math.round(2000 * Math.log10(vol)));
-                boostFx.setEnabled(true);
-            } catch (final RuntimeException e) {
-                boostFx = null; // effect unavailable on this device: play at 100%
-            }
             mp.setOnCompletionListener(done -> {
                 //noinspection ResultOfMethodCallIgnored
                 file.delete();
@@ -688,10 +680,6 @@ public final class ViDubManager {
     }
 
     private void releaseBoostPlayer() {
-        if (boostFx != null) {
-            boostFx.release();
-            boostFx = null;
-        }
         if (boostPlayer != null) {
             try {
                 boostPlayer.stop();
@@ -852,7 +840,7 @@ public final class ViDubManager {
                 bgLowered = true;
             }
         });
-        addSlider(box, "Giọng đọc", K_VOICE_VOL, 1f, 200, v -> { });
+        addSlider(box, "Giọng đọc", K_VOICE_VOL, 1f, 300, v -> { });
         dialog(ui).setTitle("Âm lượng").setView(box).setPositiveButton("Xong", null).show();
     }
 
