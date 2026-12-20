@@ -964,6 +964,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                     localization, videoId, visionOsCpn);
             if (isPlayable("ANDROID_VR first", vr)) {
                 playerResponse = vr;
+                System.err.println("RNet streams from ANDROID_VR");
             }
         }
         if (playerResponse == null) {

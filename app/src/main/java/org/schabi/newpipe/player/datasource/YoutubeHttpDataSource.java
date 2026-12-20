@@ -414,6 +414,9 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             }
 
             closeConnectionQuietly();
+            if (responseCode == 403) {
+                logRefusedStream(dataSpecParameter);
+            }
             final IOException cause = responseCode == 416 ? new DataSourceException(
                     PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
                     : null;
@@ -531,6 +534,47 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     }
 
     @NonNull
+    /** R-NewPipe: what the refused URL was made for, to tell IP changes from token problems. */
+    private static void logRefusedStream(final DataSpec spec) {
+        try {
+            final android.net.Uri u = spec.uri;
+            final String ip = u.getQueryParameter("ip");
+            final String expire = u.getQueryParameter("expire");
+            final long left = expire == null ? 0
+                    : Long.parseLong(expire) - System.currentTimeMillis() / 1000;
+            final StringBuilder mine = new StringBuilder();
+            for (final java.net.NetworkInterface ni : java.util.Collections.list(
+                    java.net.NetworkInterface.getNetworkInterfaces())) {
+                for (final java.net.InetAddress a : java.util.Collections.list(
+                        ni.getInetAddresses())) {
+                    if (!a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
+                        mine.append(' ').append(ni.getName()).append('=')
+                                .append(mask(a.getHostAddress()));
+                    }
+                }
+            }
+            android.util.Log.w("RNet", "stream 403 c=" + u.getQueryParameter("c")
+                    + " itag=" + u.getQueryParameter("itag") + " pos=" + spec.position
+                    + " expiresIn=" + left + "s url-ip=" + mask(ip) + " device:" + mine);
+        } catch (final Exception e) {
+            android.util.Log.w("RNet", "stream 403 (no details)", e);
+        }
+    }
+
+    /** Keeps the network part only, so the log can be shared. */
+    private static String mask(@Nullable final String ip) {
+        if (ip == null) {
+            return "none";
+        }
+        if (ip.contains(":")) {
+            final String[] p = ip.split(":");
+            return p.length >= 4 ? p[0] + ":" + p[1] + ":" + p[2] + ":" + p[3] + ":…"
+                    + p[p.length - 1] : ip;
+        }
+        final int dot = ip.lastIndexOf('.');
+        return dot > 0 ? ip.substring(0, dot) + ".x" : ip;
+    }
+
     private HttpURLConnection makeConnection(@NonNull final DataSpec dataSpecToUse)
             throws IOException {
         URL url = new URL(dataSpecToUse.uri.toString());
