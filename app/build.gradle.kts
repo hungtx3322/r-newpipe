@@ -56,9 +56,10 @@ configure<ApplicationExtension> {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // R-NewPipe: only the tablet's CPU and only Vietnamese/English resources
+        // R-NewPipe: 64-bit ARM (the tablet) plus 32-bit ARM, which many phones still run even
+        // on 64-bit chips; without it they refuse the APK with "App not installed"
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
