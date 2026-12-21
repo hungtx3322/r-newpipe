@@ -48,6 +48,8 @@ jobs:
         run: |
           mkdir out
           cp app/build/outputs/apk/continuous/*.apk out/R-NewPipe-${{ github.run_number }}.apk
+          # same file under a fixed name, so releases/latest/download/R-NewPipe.apk always works
+          cp out/R-NewPipe-${{ github.run_number }}.apk out/R-NewPipe.apk
           ls -la out
       - uses: actions/upload-artifact@v7
         with:

@@ -1,3 +1,14 @@
+# R-NewPipe
+
+## ⬇️ [Tải bản mới nhất (R-NewPipe.apk)](https://github.com/hungtx3322/r-newpipe/releases/latest/download/R-NewPipe.apk)
+
+Bấm link trên ngay trên điện thoại/tablet Android để tải, rồi mở file vừa tải để cài. Lần đầu máy hỏi cho phép cài ứng dụng thì chọn **Cho phép**.
+
+- Máy đã cài R-NewPipe: bấm **⋮ → Kiểm tra cập nhật**, app tự tải và mở màn hình cài.
+- Xem các bản cũ: [Releases](https://github.com/hungtx3322/r-newpipe/releases).
+
+---
+
 <p align="center"><a href="https://newpipe.net"><img src="/assets/new_pipe_icon_5.png" width="150"></a></p> 
 <h2 align="center"><b>NewPipe</b></h2>
 <h4 align="center">A libre lightweight streaming front-end for Android.</h4>
